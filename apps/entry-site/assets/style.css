@@ -1,0 +1,123 @@
+/* VOICE everyday：制度の案内と申込の入口。読む人はTRPGの同人作家
+   IDEA ルールブックの「プレイの流れ」ページ。手続きを駒が進むトラックとして見せる
+   PICTURE 3つの区間（最初に1回／作品ごとに／提出と認証）を走る手続きのトラック
+   COLOUR 緑の盤面 #0e4d45、紙の白、墨 #16181d、朱 #e2542c（押すところ）、薄緑 #dff0e8
+   TYPE 見出し Zen Kaku Gothic New 700、本文 Noto Sans JP
+   LAYOUT PC：上に盤面色の帯（左に題、右に入口2枚）→ 流れのトラック → 支払い3列 → 質問。スマホ：題→入口→流れ（縦） */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111416);--ink:light-dark(#16181d,#e8ebee);--sub:light-dark(#545b66,#a3abb5);--line:light-dark(#d9dee3,#2c3237);--board:#0e4d45;--board2:#0a3b35;--mint:light-dark(#dff0e8,#163a33);--accent:#e2542c;--accent-ink:#fff;--card:light-dark(#ffffff,#1a1f22);--soft:light-dark(#f4f6f7,#171b1e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+h1,h2,h3{font-family:"Zen Kaku Gothic New","Noto Sans JP",sans-serif;font-weight:700;letter-spacing:-.01em;line-height:1.25;margin:0}
+.in{max-width:1180px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:16px;background:#fff;color:#000;padding:8px 12px;z-index:9}
+
+/* ヘッダー */
+.hd{background:var(--board);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px)}
+.hd .in{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-block:14px}
+.logo{display:flex;align-items:baseline;gap:10px;text-decoration:none;color:#fff}
+.logo b{font:800 24px/1 "Zen Kaku Gothic New",sans-serif;letter-spacing:.04em}
+.logo span{font-size:13px;opacity:.85}
+.nav{display:flex;gap:4px 18px;flex-wrap:wrap;font-size:14px}
+.nav a{text-decoration:none;opacity:.9;padding:6px 0}
+.nav a:hover{opacity:1;text-decoration:underline}
+
+/* 1枚目：題と入口 */
+.hero{background:var(--board);color:#fff;padding-block:28px 56px}
+.hero .in{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center}
+.hero h1{font-size:clamp(30px,3.6vw,46px);word-break:keep-all;overflow-wrap:anywhere}
+.hero p{margin:16px 0 0;font-size:17px;color:#d6ebe4;max-width:32em}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;padding:0;list-style:none}
+.facts li{background:var(--board2);border:1px solid #2c6b61;border-radius:999px;padding:4px 12px;font-size:13.5px}
+.doors{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.door{background:var(--card);color:var(--ink);border-radius:14px;padding:22px 22px 20px;display:flex;flex-direction:column;gap:10px;box-shadow:0 2px 0 #062b26}
+.door h2{font-size:22px}
+.door p{margin:0;font-size:14.5px;color:var(--sub)}
+.door ul{margin:0;padding-left:1.1em;font-size:14px}
+.door .go{margin-top:auto}
+.tag{display:inline-block;font-size:12.5px;font-weight:700;color:var(--board);background:var(--mint);border-radius:6px;padding:2px 8px;align-self:flex-start}
+:root[data-theme=dark] .tag{color:#9fe0cc}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .tag{color:#9fe0cc}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 20px;border-radius:10px;font:700 16px/1.2 "Noto Sans JP",sans-serif;text-decoration:none;border:2px solid transparent;cursor:pointer}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--ink)}
+.btn:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #f6b19c;outline-offset:2px}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+
+/* 流れ（トラック） */
+.sec{padding-block:clamp(40px,6vw,80px)}
+.sec h2{font-size:clamp(26px,3vw,36px)}
+.sec .lede{margin:10px 0 0;color:var(--sub);max-width:46em}
+.track{margin-top:32px;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,5fr) minmax(0,2.4fr);gap:18px}
+.leg{background:var(--soft);border-radius:16px;padding:18px 18px 20px;position:relative}
+.leg>header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.leg>header h3{font-size:19px}
+.leg>header span{font-size:13px;color:var(--sub)}
+.leg.once{border-top:6px solid var(--board)}
+.leg.each{border-top:6px solid var(--accent)}
+.leg.cert{border-top:6px solid #b48a1c}
+.stops{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.leg.each .stops{grid-template-columns:repeat(2,minmax(0,1fr))}
+.stop{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px 12px 52px;position:relative;counter-increment:s}
+.stop::before{content:counter(s);position:absolute;left:12px;top:12px;width:30px;height:30px;border-radius:50%;background:var(--board);color:#fff;font:700 15px/30px "Zen Kaku Gothic New",sans-serif;text-align:center}
+.leg.each .stop::before{background:var(--accent)}
+.leg.cert .stop::before{background:#b48a1c}
+.stop b{display:block;font-size:15.5px;line-height:1.4}
+.stop p{margin:4px 0 0;font-size:14px;color:var(--sub);line-height:1.6}
+.who{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.who span{font-size:12px;border-radius:5px;padding:1px 7px;border:1px solid var(--line);color:var(--sub);white-space:nowrap}
+.who .you{border-color:var(--board);color:var(--board)}
+:root[data-theme=dark] .who .you{border-color:#5fb8a4;color:#9fe0cc}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .who .you{border-color:#5fb8a4;color:#9fe0cc}}
+.loop{margin-top:12px;font-size:13.5px;color:var(--sub);display:flex;gap:8px;align-items:center}
+.loop svg{flex:none}
+
+/* 支払い */
+.pay{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:28px}
+.pay article{border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.pay h3{font-size:19px}
+.pay dl{margin:12px 0 0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14.5px}
+.pay dt{color:var(--sub);white-space:nowrap}
+.pay dd{margin:0}
+.note{margin-top:18px;font-size:14px;color:var(--sub)}
+.band{background:var(--mint)}
+
+/* よくある質問 */
+.faq{margin-top:24px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px}
+details{border-bottom:1px solid var(--line);padding:12px 0}
+summary{cursor:pointer;font-weight:700;list-style:none;display:flex;justify-content:space-between;gap:12px}
+summary::after{content:"＋";color:var(--sub)}
+details[open] summary::after{content:"－"}
+details p{margin:8px 0 0;font-size:15px;color:var(--sub)}
+
+/* フォーム画面 */
+.page{padding-block:clamp(28px,5vw,56px)}
+.page .in{max-width:760px}
+.crumb{font-size:14px;color:var(--sub);margin-bottom:12px}
+.page h1{font-size:clamp(28px,3.4vw,40px)}
+.panel{border:1px solid var(--line);border-radius:14px;padding:20px 22px;margin-top:22px;background:var(--card)}
+.panel h2{font-size:19px;margin-bottom:8px}
+.checks{display:grid;gap:12px;margin-top:6px}
+.check{display:flex;gap:10px;align-items:flex-start;font-size:15.5px}
+.check input{width:22px;height:22px;margin:2px 0 0;flex:none;accent-color:var(--board)}
+.field{display:grid;gap:6px;margin-top:14px}
+.field label{font-weight:700;font-size:15px}
+.field small{color:var(--sub);font-size:13.5px}
+.field input{font:16px "Noto Sans JP",sans-serif;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);width:100%}
+.hp{position:absolute;left:-5000px}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px;align-items:center}
+.msg{margin-top:18px;border-radius:12px;padding:14px 16px;background:var(--mint);font-size:15px}
+.msg.err{background:light-dark(#fde8e2,#3a1d15)}
+.steps-mini{margin:8px 0 0;padding-left:1.3em;font-size:15px}
+.steps-mini li{margin:4px 0}
+
+.ft{border-top:1px solid var(--line);padding-block:28px;font-size:14px;color:var(--sub)}
+.ft .in{display:flex;justify-content:space-between;gap:12px 24px;flex-wrap:wrap}
+.ft nav{display:flex;gap:6px 18px;flex-wrap:wrap}
+
+@media(max-width:980px){.hero .in{grid-template-columns:minmax(0,1fr)}.track{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.doors,.pay,.faq,.leg.each .stops{grid-template-columns:minmax(0,1fr)}.hero{padding-block:16px 36px}.nav{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
