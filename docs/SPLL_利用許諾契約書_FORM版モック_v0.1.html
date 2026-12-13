@@ -20,10 +20,10 @@ body{margin:0;background:var(--desk);color:var(--uiink);font:15px/1.6 "Noto Sans
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
 .seg button{font:inherit;font-size:14px;border:0;background:none;color:var(--uiink);padding:8px 14px;cursor:pointer;min-height:40px}
 .seg button[aria-pressed=true]{background:var(--field);color:#fff}
-.wrap{display:grid;grid-template-columns:minmax(0,820px) minmax(0,360px);gap:24px;justify-content:center;padding-block:8px 48px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{display:grid;grid-template-columns:minmax(0,794px) minmax(0,360px);gap:24px;justify-content:center;padding-block:8px 48px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
 @media(max-width:1100px){.wrap{grid-template-columns:minmax(0,1fr)}}
-.sheets{display:grid;gap:20px}
-.sheet{background:var(--paper);color:var(--ink);font:13.5px/1.75 "Noto Serif JP",serif;padding:clamp(20px,6%,56px);box-shadow:0 1px 3px rgba(0,0,0,.18);position:relative;aspect-ratio:210/297;overflow:hidden}
+.sheets{display:grid;gap:20px;justify-content:center}
+.sheet{width:794px;background:var(--paper);color:var(--ink);font:13.5px/1.75 "Noto Serif JP",serif;padding:56px;box-shadow:0 1px 3px rgba(0,0,0,.18);position:relative;aspect-ratio:210/297;overflow:hidden}
 .sheet.flow{aspect-ratio:auto}
 .pno{position:absolute;bottom:14px;left:0;right:0;text-align:center;font-size:11px;color:var(--sub)}
 .hdr{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--sub);flex-wrap:wrap}
@@ -44,7 +44,7 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
 .fd b{font-weight:500}.fd code{font-size:10px;opacity:.8}
 .filled .fd{border-style:solid;color:var(--ink);font-family:"Noto Serif JP",serif;font-size:12px}
 .filled .fd code{display:none}
-.sig{margin-top:8px;border-top:1px solid var(--rule);padding-top:6px;font-size:11px;color:var(--sub);font-family:"Noto Sans JP",sans-serif}
+.esig{margin:-4px 0 14px!important;font-size:11.5px;line-height:1.6;color:var(--ink);border-left:3px solid var(--rule);padding-left:8px}
 .chk{display:flex;gap:6px;align-items:center}
 .chk i{width:13px;height:13px;border:1.5px solid var(--field);display:inline-block;background:#fff;flex:none}
 .filled .chk i{background:var(--field)}
@@ -64,7 +64,6 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
 .key{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--uisub);margin-bottom:6px}
 .sw{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 .warn{color:var(--warn)}
-@media(max-width:640px){.party{grid-template-columns:1fr}.sheet{aspect-ratio:auto;font-size:13px}.t th{width:auto;white-space:normal}}
 </style>
 
 <header class="top">
@@ -91,7 +90,6 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
           <div class="row"><span>名称</span><div class="fx">SPLL事業TRPG事務局代表法人<br>株式会社アークライト</div></div>
           <div class="row"><span>住所</span><div class="fx">東京都千代田区神田小川町1-2 風雲堂ビル2階</div></div>
           <div class="row"><span>代表者</span><div class="fx">代表取締役 青柳 昌行</div></div>
-          <div class="sig">署名：クラウドサインの送信者として電子署名（押印なし）</div>
         </div>
         <div class="pbox">
           <h4>利用者<small>フォームで入力</small></h4>
@@ -101,9 +99,9 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
           <div class="row"><span>住所</span><div class="fd" data-k="party_address" data-ex="大阪府大阪市北区梅田1-1-1"></div></div>
           <div class="row"><span>メール</span><div class="fd" data-k="email" data-ex="hanako@example.com"></div></div>
           <div class="row"><span>確認</span><div class="chk"><i></i><span>成年であり、本契約書の内容を確認しました</span></div></div>
-          <div class="sig">署名：クラウドサイン上の同意（合意締結証明書に日時を記録）</div>
         </div>
       </div>
+      <p class="esig">本契約は電子契約システムにより締結し、書面の作成及び記名押印に代えます。利用者が電子契約システム上で本書の内容を確認して同意した日を本契約の締結日とし、その日時は合意締結証明書に記録されます。</p>
 
       <table class="t">
         <caption>基本条件（本契約の要約。条項と異なるときは条項による）</caption>
@@ -285,8 +283,9 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
       <h3>署名欄を固定した理由</h3>
       <ul>
         <li>入力欄と署名欄を第1ページの決まった位置に集め、条文の長さが変わっても枠がずれないようにした（クラウドサインのテンプレートは座標で欄を置くため）</li>
-        <li>事務局側は文字を固定。送信者の電子署名で足り、押印欄は置かない</li>
-        <li>利用者はフォームで入力し、クラウドサイン上の同意が署名に当たる。末尾には署名欄を置かず、末文で第1ページの当事者欄を指す</li>
+        <li>事務局側は文字を固定。押印欄は置かない</li>
+        <li>当事者欄は事務局と利用者を横並びにし、署名の文言は置かない。代わりに当事者欄の下に「電子契約で締結し、記名押印に代える。同意した日を締結日とし、合意締結証明書に記録する」旨の一文を置く</li>
+        <li>末尾には署名欄を置かず、末文で第1ページの当事者欄を指す</li>
         <li>受付番号は formrun の初期値で引き継ぐ隠し欄。Webhook で台帳と照合する</li>
       </ul>
     </div>
@@ -318,6 +317,9 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
     fds.forEach(e => { e.innerHTML = fill ? e.dataset.ex : `<b>${labels[e.dataset.k].replace(/（.*）/,'')}</b><code>${e.dataset.k}</code>`; });
     ref.textContent = fill ? ref.dataset.ex : '［受付番号］';
   };
+  const sheets = document.getElementById('sheets');
+  const fit = () => { const z = Math.min(1, sheets.parentElement.clientWidth / 794); sheets.style.zoom = z; };
+  const ro = new ResizeObserver(fit); ro.observe(sheets.parentElement); fit();
   document.getElementById('vField').onclick = () => show(false);
   document.getElementById('vFill').onclick = () => show(true);
   show(false);
