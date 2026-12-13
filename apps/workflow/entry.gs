@@ -32,7 +32,9 @@ function workflowRpcHandlers_(){
     web_listPublishedWorks:      function(){ return web_listPublishedWorks(); },
     web_applyWorks:              function(token, data){ return web_applyWorks(token, data); },
     web_getSubmitLinkFromMyPage: function(token, licenseId){ return web_getSubmitLinkFromMyPage(token, licenseId); },
-    web_requestMyPageLink:       function(no, email, clientKey){ return web_requestMyPageLink(no, email, clientKey); }
+    web_requestLoginCode:        function(no, email, clientKey){ return web_requestLoginCode(no, email, clientKey); },
+    web_verifyLoginCode:         function(id, code, clientKey){ return web_verifyLoginCode(id, code, clientKey); },
+    web_logoutMyPage:            function(t){ return web_logoutMyPage(t); }
   };
 }
 

@@ -6,7 +6,7 @@
  * 作品ごとの許諾は別紙（License_Cases の1行＝SPLL番号）で、Agreements.agreement_no にひも付く。
  *
  * 状態：ACTIVE（有効）→ TERMINATED（終了）。REVIEW（事務局の確認待ち）は、同じメールアドレスの有効な契約が
- * すでにある・受付番号が使用済み のときに作る。確認が済むまで専用ページのリンクは送らない（activateReviewedAgreement_）。
+ * すでにある・受付番号が使用済み のときに作る。確認が済むまで専用ページの案内は送らない（activateReviewedAgreement_）。
  *終了すると、その契約の別紙に基づく許諾もすべて終わる
  * （利用許諾契約書 第12条第3項）。終了の波及は GAS③ の terminateAgreement_（54_admin_agreement）が行う。
  */
@@ -94,8 +94,8 @@ function createAgreementFromSigned_(d, actor){
       duplicate_of: duplicateOf, review_reason: sanitizeCell_(reviewReason)
     };
     appendRow_(ssOps_(), 'Agreements', row);
-    // 有効な契約には専用ページのリンクを送る（確認待ちは確認が済んでから：activateReviewedAgreement_）
-    if(row.status === 'ACTIVE' && row.contact_email) enqueueMyPageLink_(no, '締結');
+    // 有効な契約には専用ページの案内（契約番号とログインの入口）を送る（確認待ちは確認が済んでから：activateReviewedAgreement_）
+    if(row.status === 'ACTIVE' && row.contact_email) enqueueMyPageGuide_(no, '締結');
     logEvent_('agreement', no, actor || 'system', { status: '' },
       { status: row.status, cloudsign_document_id: docId, intake_ref: row.intake_ref, template_version: row.template_version, review_reason: reviewReason });
     return { agreement_no: no, created: true, status: row.status, review_reason: reviewReason, duplicate_of: duplicateOf };
@@ -103,10 +103,10 @@ function createAgreementFromSigned_(d, actor){
 }
 
 /**
- * 専用ページのリンクの送付を予約する（送信は GAS② の定期実行 processLinkRequests_）。
- * 締結（有効になったとき）・確認待ちの解除・事務局からの再送で使う。照合なしで登録メールへ送る。
+ * 専用ページの案内（契約番号とログインの入口。トークンは載せない）の送付を予約する（送信は GAS② の定期実行 processMyPageGuides_）。
+ * 締結（有効になったとき）・確認待ちの解除・事務局からの再送で使う。登録メールへ送る。
  */
-function enqueueMyPageLink_(no, why){
+function enqueueMyPageGuide_(no, why){
   const a = agreementByNo_(no);
   if(!a) throw new Error('DATA_NOT_FOUND: 利用許諾契約がありません: ' + no);
   if(a.status !== 'ACTIVE') throw new Error('STATE_ERROR: 有効な利用許諾契約ではありません（status=' + a.status + '）');

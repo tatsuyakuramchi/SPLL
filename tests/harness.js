@@ -2199,7 +2199,8 @@ const gv=n=>vm.runInContext(n,sandbox);   // GAS の const はサンドボック
 ['Agreements','Apply_Queue','Payment_Imports','Payments','Partner_List_Versions'].forEach(function(n){ ok(!!G.sheet_(OPS,n),'v13 の表がある: '+n); });
 const lcHead=G.sheet_(OPS,'License_Cases').getRange(1,1,1,G.sheet_(OPS,'License_Cases').getLastColumn()).getValues()[0];
 ['agreement_no','besshi_document_id','besshi_hash','payment_timing','payment_status','payment_due','paid_at','creation_title'].forEach(function(c){ ok(lcHead.indexOf(c)>=0,'License_Cases に列がある: '+c); });
-ok(gv('SCHEMA_VERSION')===19,'SCHEMA_VERSION は 19');
+ok(gv('SCHEMA_VERSION')===20,'SCHEMA_VERSION は 20');
+ok(!!G.sheet_(OPS,'Login_Challenges'),'v20 の表がある: Login_Challenges');
 ok(!!G.sheet_(OPS,'Distributions'),'v15 の表がある: Distributions');
 ok(!!G.sheet_(OPS,'Link_Requests'),'v14 の表がある: Link_Requests');
 G.migrateSchema_();
@@ -2334,7 +2335,7 @@ ok(G.besshiHtml_(xinv,invCfg).indexOf('<img src=x')<0,'請求書の宛名もエ�
 ok(licMd.indexOf('対象作品')<0&&besshiMd.indexOf('対象作品')<0,'契約書・別紙に「対象作品」が残っていない（対象原作に統一）');
 ok(/「二次創作物」とは/.test(licMd)&&/二次創作物ごとに付与する識別番号/.test(licMd),'契約書で二次創作物と SPLL番号（二次創作物ごと）を定義');
 ok(preHtml.indexOf('二次創作物の名称（予定）')>=0&&preHtml.indexOf(preT.creation_title)>=0&&preHtml.indexOf('二次創作物「')>=0,'別紙と請求書の件名に二次創作物の名称が載る');
-ok(/契約番号及び登録した電子メールアドレスを入力して、リンクの再送/.test(licMd),'契約書に専用ページのリンクの再送（契約番号＋登録メール）の定めがある');
+ok(/契約番号及び登録した電子メールアドレスを入力し、当該電子メールアドレス宛てに事務局が送付する確認コード/.test(licMd)&&licMd.indexOf('リンクの再送')<0&&licMd.indexOf('トークン付きリンク')<0,'契約書：専用ページは契約番号＋登録メール＋確認コードでログイン（リンクの再送の定めは残っていない）');
 ok(besshiMd.indexOf('# 請求書（前払いの別紙に付ける')>=0&&/INVOICE_BANK_ACCOUNT/.test(besshiMd)&&licMd.indexOf('各ライセンサーを代理して、自己の名義で一括して利用者に請求し、収受します')>=0&&licMd.indexOf('利用許諾料の分配としてライセンサーに配分')>=0&&preHtml.indexOf('SPLLパートナー各社を代理して一括して発行')>=0,
   '正本に請求書の定めがある（別紙・利用許諾契約書 第6条第3項）');
 
@@ -2547,52 +2548,87 @@ G.setConfig_('APPROVAL_MODE','');
 
 
 // ============ 改修計画 P3・P4：専用ページ（作品の選択と申込）と別紙（個別契約）の作成・送信・同意・期限 ============
-G.setConfig_('MY_PAGE_URL','https://entry.example/my.html');
+G.setConfig_('MY_PAGE_LOGIN_URL','https://entry.example/login.html');
 G.setConfig_('APPROVAL_MODE','');
 const mpMailCount=()=>_sentMail.length;
 const mpLastMail=()=>_sentMail[_sentMail.length-1];
-const mpTokenOf=m=>{ const mm=String(m.body).match(/#t=([^\s]+)/); return mm?decodeURIComponent(mm[1]):''; };
-// 447. 締結（有効）で専用ページのリンクを予約 → 定期実行で登録メールへ送る。送り直すと古いリンクは使えない
+// 447. 締結（有効）で専用ページの案内（契約番号とログインの入口）を予約 → 定期実行で登録メールへ送る。トークンは載せない
 const rMp=rsv();
 const mpAg=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-MP-1', party_display_name:'鈴木 花子', contact_email:'Hanako@Example.com', agreement_no:rMp.agreement_no, intake_ref:rMp.intake_ref },'cloudsign');
-ok(rows(OPS,'Link_Requests').some(r=>r.agreement_no_input===mpAg.agreement_no&&r.client_key==='system'&&r.status==='RECEIVED'),'締結で専用ページのリンクの送付を予約');
+ok(rows(OPS,'Link_Requests').some(r=>r.agreement_no_input===mpAg.agreement_no&&r.client_key==='system'&&r.status==='RECEIVED'),'締結で専用ページの案内の送付を予約');
 let mc=mpMailCount();
-G.processLinkRequests_();
+G.processMyPageGuides_();
 const mpFirst=_sentMail.slice(mc).find(m=>m.to==='Hanako@Example.com');
 ok(!!mpFirst,'定期実行で登録メールへ送る');
-ok(mpFirst.body.indexOf('https://entry.example/my.html#t=')>=0&&!/口座番号|普通預金/.test(mpLastMail().body),'リンクは入口サイトの my.html、トークンは # の後ろ。口座情報は書かない');
-const mpTok1=mpTokenOf(mpFirst);
-const mp1=G.web_getMyPage(mpTok1);
-ok(mp1.agreement_no===mpAg.agreement_no&&mp1.party_name==='鈴木 花子'&&mp1.cases.length===0&&mp1.usage_options.length>0,'専用ページ：契約番号・名前・利用区分の選択肢');
-ok(mp1.usage_options.every(o=>o.payment_label),'利用区分ごとに支払方法を出す');
-ok(rows(OPS,'Access_Tokens').find(t=>t.token_hash===G.hash_(mpTok1)).agreement_no===mpAg.agreement_no,'台帳にはハッシュと契約番号だけ');
-G.enqueueMyPageLink_(mpAg.agreement_no,'事務局から再送');
-const dupQ=G.enqueueMyPageLink_(mpAg.agreement_no,'二重');
+ok(mpFirst.body.indexOf('https://entry.example/login.html')>=0&&mpFirst.body.indexOf(mpAg.agreement_no)>=0&&!/#t=|口座番号|普通預金/.test(mpFirst.body),'案内には契約番号とログインの入口だけ（トークン・口座情報は書かない）');
+ok(!rows(OPS,'Access_Tokens').some(t=>t.purpose==='MY_PAGE'&&t.agreement_no===mpAg.agreement_no),'案内を送ってもセッションは作らない');
+G.enqueueMyPageGuide_(mpAg.agreement_no,'事務局から再送');
+const dupQ=G.enqueueMyPageGuide_(mpAg.agreement_no,'二重');
 ok(!dupQ.queued,'送付待ちがあれば重ねて予約しない');
-G.processLinkRequests_();
-const mpTok=mpTokenOf(mpLastMail());
-let mpOld=false; try{ G.web_getMyPage(mpTok1); }catch(e){ mpOld=/無効/.test(String(e.message)); }
-ok(mpOld&&G.web_getMyPage(mpTok).agreement_no===mpAg.agreement_no,'送り直すと古いリンクは無効、新しいリンクで開ける');
+G.processMyPageGuides_();
 const rRev=rsv();
 const mpRev=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-MP-REV', party_display_name:'鈴木 花子', contact_email:'hanako@example.com', agreement_no:rRev.agreement_no, intake_ref:rRev.intake_ref },'cloudsign');
-ok(mpRev.status==='REVIEW'&&!rows(OPS,'Link_Requests').some(r=>r.agreement_no_input===mpRev.agreement_no),'確認待ちの契約にはリンクを送らない');
+ok(mpRev.status==='REVIEW'&&!rows(OPS,'Link_Requests').some(r=>r.agreement_no_input===mpRev.agreement_no),'確認待ちの契約には案内を送らない');
 
-// 448. 入口の「すでに契約している方」：常に同じ応答。一致したときだけ送る。回数制限
+// 448. ログイン：契約番号＋登録メール → 確認コード（6桁）→ セッション。常に同じ応答・回数制限・コードの失効
+const mpCodeOf=m=>{ const mm=String(m&&m.body).match(/確認コード：(\d{6})/); return mm?mm[1]:''; };
+const mpLogin=(no,mail,ip)=>{ const n=mpMailCount(); const r=G.web_requestLoginCode(no,mail,ip); return { id:r.login_id, mail:_sentMail.slice(n).find(m=>/確認コード/.test(m.subject)) }; };
 mc=mpMailCount();
-ok(G.web_requestMyPageLink(mpAg.agreement_no,'other@example.com','ip-1').accepted===true,'メールが違っても同じ応答');
-G.processLinkRequests_();
-ok(mpMailCount()===mc&&rows(OPS,'Link_Requests').some(r=>r.agreement_no_input===mpAg.agreement_no&&r.result==='NO_MATCH'),'一致しなければ送らない');
-ok(!rows(OPS,'Link_Requests').some(r=>String(r.email_hash).indexOf('@')>=0||String(r.client_key).indexOf('ip-')>=0),'メールと接続元はハッシュだけ保存');
-G.web_requestMyPageLink(mpAg.agreement_no.toLowerCase(),' HANAKO@example.com ','ip-2');
-G.processLinkRequests_();
-ok(mpMailCount()===mc+1&&mpLastMail().to==='Hanako@Example.com','番号の大小文字・メールの大小文字と空白は区別しない');
-const mpTokNew=mpTokenOf(mpLastMail());
-G.web_requestMyPageLink(mpAg.agreement_no,'x@example.com','ip-3');
-const mpLim=G.web_requestMyPageLink(mpAg.agreement_no,'x@example.com','ip-4');
-ok(mpLim.limited===true,'同じ契約番号は1時間3回まで');
-ok(G.web_requestMyPageLink('C-1','a@example.com','ip-5').accepted===true,'形式の違う番号も同じ応答（記録はしない）');
-G.processLinkRequests_();
-const mpT=mpTokNew;
+const lgNg=G.web_requestLoginCode(mpAg.agreement_no,'other@example.com','ip-1');
+ok(/^LG-/.test(lgNg.login_id)&&mpMailCount()===mc,'メールが違っても同じ応答（login_id）で、メールは送らない');
+let lgNgErr=''; try{ G.web_verifyLoginCode(lgNg.login_id,'123456','ip-1'); }catch(e){ lgNgErr=String(e.message); }
+ok(/確認コードが正しくないか/.test(lgNgErr),'一致しなかった求めにはどのコードでも同じ言葉で断る');
+ok(!rows(OPS,'Login_Challenges').some(r=>/@/.test(r.email_hash)||/ip-/.test(r.client_key)||/^\d{6}$/.test(r.code_hash)),'メール・接続元・コードはハッシュだけ保存');
+const lg1=mpLogin(mpAg.agreement_no.toLowerCase(),' HANAKO@example.com ','ip-2');
+ok(!!lg1.mail&&lg1.mail.to==='Hanako@Example.com'&&/^\d{6}$/.test(mpCodeOf(lg1.mail)),'番号の大小文字・メールの大小文字と空白は区別せず、登録メールへ6桁のコード');
+ok(!/#t=|口座番号|普通預金/.test(lg1.mail.body),'確認コードのメールにトークン・口座情報は書かない');
+const lgCode=mpCodeOf(lg1.mail);
+const lgWrong=lgCode==='000000'?'111111':'000000';
+let lgE1=''; try{ G.web_verifyLoginCode(lg1.id,lgWrong,'ip-2'); }catch(e){ lgE1=String(e.message); }
+ok(/確認コードが正しくないか/.test(lgE1),'まちがったコードでは入れない');
+const lgOk=G.web_verifyLoginCode(lg1.id,lgCode,'ip-2');
+ok(!!lgOk.token&&lgOk.agreement_no===mpAg.agreement_no&&Math.abs(new Date(lgOk.expires_at)-Date.now()-24*3600*1000)<60000,'正しいコードでセッション（既定24時間）');
+let lgReuse=''; try{ G.web_verifyLoginCode(lg1.id,lgCode,'ip-2'); }catch(e){ lgReuse=String(e.message); }
+ok(/確認コードが正しくないか/.test(lgReuse),'一度使ったコードは使えない');
+const mpT=lgOk.token;
+const mp1=G.web_getMyPage(mpT);
+ok(mp1.agreement_no===mpAg.agreement_no&&mp1.party_name==='鈴木 花子'&&mp1.cases.length===0&&mp1.usage_options.length>0,'専用ページ：契約番号・名前・利用区分の選択肢');
+ok(mp1.usage_options.every(o=>o.payment_label),'利用区分ごとに支払方法を出す');
+ok(rows(OPS,'Access_Tokens').find(t=>t.token_hash===G.hash_(mpT)).agreement_no===mpAg.agreement_no,'台帳にはセッションのハッシュと契約番号だけ');
+// 5回まちがえると使えない
+const lg2=mpLogin(mpAg.agreement_no,'hanako@example.com','ip-3');
+let lgLockMsg='';
+for(let i=0;i<5;i++){ try{ G.web_verifyLoginCode(lg2.id,mpCodeOf(lg2.mail)==='000000'?'111111':'000000','ip-3'); }catch(e){ lgLockMsg=String(e.message); } }
+let lgAfterLock=''; try{ G.web_verifyLoginCode(lg2.id,mpCodeOf(lg2.mail),'ip-3'); }catch(e){ lgAfterLock=String(e.message); }
+ok(/5回まちがえた/.test(lgLockMsg)&&/確認コードが正しくないか/.test(lgAfterLock),'5回まちがえるとそのコードは正しくても使えない');
+// 10分で失効
+const lg3=mpLogin(mpAg.agreement_no,'hanako@example.com','ip-4');
+G.updateRow_(OPS,'Login_Challenges','challenge_id',lg3.id,{ expires_at:new Date(Date.now()-1000).toISOString() });
+let lgExp=''; try{ G.web_verifyLoginCode(lg3.id,mpCodeOf(lg3.mail),'ip-4'); }catch(e){ lgExp=String(e.message); }
+ok(/確認コードが正しくないか/.test(lgExp)&&rows(OPS,'Login_Challenges').find(r=>r.challenge_id===lg3.id).status==='EXPIRED','10分たったコードは使えない');
+Object.keys(_cache).filter(k=>k.indexOf('RL_loginReq')===0).forEach(k=>delete _cache[k]);   // 1時間たった想定
+// 別の端末でログインしても、前のセッションは残る。ログアウトはそのセッションだけ
+const lg4=mpLogin(mpAg.agreement_no,'hanako@example.com','ip-5');
+const mpT2=G.web_verifyLoginCode(lg4.id,mpCodeOf(lg4.mail),'ip-5').token;
+G.web_logoutMyPage(mpT2);
+let lgOut=''; try{ G.web_getMyPage(mpT2); }catch(e){ lgOut=String(e.message); }
+ok(/LOGIN_REQUIRED/.test(lgOut)&&G.web_getMyPage(mpT).agreement_no===mpAg.agreement_no,'ログアウトしたセッションは使えない。ほかの端末のセッションは残る');
+ok(G.web_logoutMyPage('no-such-token').ok===true,'無効なトークンのログアウトもエラーにしない');
+// セッションの期限切れ
+const lg5=mpLogin(mpAg.agreement_no,'hanako@example.com','ip-6');
+const mpT3=G.web_verifyLoginCode(lg5.id,mpCodeOf(lg5.mail),'ip-6').token;
+G.updateRow_(OPS,'Access_Tokens','token_hash',G.hash_(mpT3),{ expires_at:new Date(Date.now()-1000).toISOString() });
+let lgSessExp=''; try{ G.web_getMyPage(mpT3); }catch(e){ lgSessExp=String(e.message); }
+ok(/LOGIN_REQUIRED/.test(lgSessExp),'期限の切れたセッションはログインからやり直し');
+// 回数制限：同じ契約番号は1時間5回まで
+let lgLim=''; for(let i=0;i<4;i++){ try{ G.web_requestLoginCode(mpAg.agreement_no,'x@example.com','ip-7'); }catch(e){ lgLim=String(e.message); } }
+ok(/何度も/.test(lgLim)&&rows(OPS,'Login_Challenges').filter(r=>r.agreement_no_input===mpAg.agreement_no&&r.client_key===G.hash_('client|ip-7')).length===3,'同じ契約番号の確認コードは1時間5回まで');
+ok(/^LG-/.test(G.web_requestLoginCode('C-1','a@example.com','ip-8').login_id)&&!rows(OPS,'Login_Challenges').some(r=>r.agreement_no_input==='C-1'&&r.status==='PENDING'),'形式の違う番号も同じ応答（コードは作らない）');
+// 確認中の契約：コードは送らず確認中の案内
+mc=mpMailCount();
+G.web_requestLoginCode(mpRev.agreement_no,'hanako@example.com','ip-9');
+ok(mpMailCount()===mc+1&&/確認しています/.test(mpLastMail().body)&&!/確認コード：/.test(mpLastMail().body),'確認中の契約にはコードを送らず、確認中の案内');
+Object.keys(_cache).filter(k=>k.indexOf('RL_loginReq')===0).forEach(k=>delete _cache[k]);   // 1時間たった想定
 
 // 449. 申込の受付：入力の確認・同じ request_id の再送は1件・公開中の原作だけ
 const flatCat=flatRow.usage_category, rateCat=rateRow.usage_category;
@@ -2732,13 +2768,12 @@ G.updateRow_(MAS,'Fee_Schedule','usage_category',flatCat,{ fee_label:flatRow.fee
 // 455. 契約の終了：専用ページは使えなくなり、受付中の申込は止まる
 const mpH=G.web_applyWorks(mpT,{ creation_title:'終了テスト', usage_category:flatCat, work_ids:['WRK-ARK00012'], request_id:'req-ended-01' });
 G.terminateAgreement_(mpAg.agreement_no,'テスト終了','legal@example.com');
-let mpEnded=false; try{ G.web_getMyPage(mpT); }catch(e){ mpEnded=/無効|終了/.test(String(e.message)); }
+let mpEnded=false; try{ G.web_getMyPage(mpT); }catch(e){ mpEnded=/LOGIN_REQUIRED|終了/.test(String(e.message)); }
 ok(mpEnded&&qOf(mpH.queue_id).status==='CANCELLED','終了した契約の専用ページは開けず、受付中の申込は取消');
 mc=mpMailCount();
-Object.keys(_cache).filter(k=>k.indexOf('RL_linkReq')===0).forEach(k=>delete _cache[k]);   // 1時間たった想定
-G.web_requestMyPageLink(mpAg.agreement_no,'hanako@example.com','ip-9');
-G.processLinkRequests_();
-ok(mpMailCount()===mc+1&&/終了しています/.test(mpLastMail().body),'終了した契約にリンクを求められたら終了の案内だけ送る');
+const lgEnd=G.web_requestLoginCode(mpAg.agreement_no,'hanako@example.com','ip-10');
+let lgEndErr=''; try{ G.web_verifyLoginCode(lgEnd.login_id,'123456','ip-10'); }catch(e){ lgEndErr=String(e.message); }
+ok(mpMailCount()===mc+1&&/終了しています/.test(mpLastMail().body)&&!/確認コード：/.test(mpLastMail().body)&&/確認コードが正しくないか/.test(lgEndErr),'終了した契約でログインを求められたら、コードは送らず終了の案内だけ送る');
 ['INVOICE_REG_NUMBER','INVOICE_ISSUER_ADDRESS','INVOICE_BANK_ACCOUNT'].forEach(k=>delete scriptProps[k]);
 
 

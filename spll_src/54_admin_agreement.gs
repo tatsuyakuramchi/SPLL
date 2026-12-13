@@ -23,7 +23,7 @@ function terminateAgreement_(no, reason, actorEmail){
     logEvent_('agreement', a.agreement_no, actor, { status: 'ACTIVE' }, { status: 'TERMINATED', reason: why });
   });
   const out = { agreement_no: String(no), terminated: [], cancelled: [], skipped: [], signing_documents: [] };
-  // 専用ページのリンクを失効させ、受付中の申込を止める（終了した契約から別紙が作られないように）
+  // 専用ページのログインを終わらせ、受付中の申込を止める（終了した契約から別紙が作られないように）
   readRows_(ssOps_(), 'Access_Tokens').forEach(function(t){
     if(t.agreement_no === String(no) && t.status === 'OPEN') updateRow_(ssOps_(), 'Access_Tokens', 'token_id', t.token_id, { status: 'REVOKED' });
   });
@@ -52,7 +52,7 @@ function terminateAgreement_(no, reason, actorEmail){
 
 /**
  * 確認待ち（REVIEW）の利用許諾契約を有効にする（事務局が重複や受付番号の使い回しを確認した後）。
- * 有効にしたら、専用ページのリンクの送付（P2 の締結処理と同じ）に進める。重複だった場合は terminateAgreement_ で終了させる。
+ * 有効にしたら、専用ページの案内の送付（P2 の締結処理と同じ）に進める。重複だった場合は terminateAgreement_ で終了させる。
  */
 function activateReviewedAgreement_(no, note, actorEmail){
   const why = String(note || '').trim();
@@ -63,18 +63,18 @@ function activateReviewedAgreement_(no, note, actorEmail){
     if(a.status !== 'REVIEW') throw new Error('STATE_ERROR: 確認待ちの利用許諾契約ではありません（status=' + a.status + '）');
     updateRow_(ssOps_(), 'Agreements', 'agreement_no', a.agreement_no, { status: 'ACTIVE', updated_at: new Date().toISOString() });
     logEvent_('agreement', a.agreement_no, actorEmail || 'system', { status: 'REVIEW' }, { status: 'ACTIVE', note: why });
-    if(a.contact_email) enqueueMyPageLink_(a.agreement_no, '確認済み');
+    if(a.contact_email) enqueueMyPageGuide_(a.agreement_no, '確認済み');
     return true;
   });
 }
 
 
 // ---- 管理画面から（案件ボード・利用許諾契約の画面） ----
-/** 専用ページのリンクを登録メールへ送り直す（古いリンクは失効。送信は GAS② の定期実行） */
-function admin_resendMyPageLink(no){
+/** 専用ページの案内（契約番号とログインの入口）を登録メールへ送り直す（送信は GAS② の定期実行） */
+function admin_resendMyPageGuide(no){
   const actor = requireRole_(['OPERATIONS','LEGAL_ADMIN']);
-  const r = enqueueMyPageLink_(no, '事務局から再送');
-  logEvent_('agreement', String(no), actor.email, null, { my_page_link_requested: r.queued });
+  const r = enqueueMyPageGuide_(no, '事務局から再送');
+  logEvent_('agreement', String(no), actor.email, null, { my_page_guide_requested: r.queued });
   return r;
 }
 /**

@@ -2,7 +2,8 @@
  * SPLL 45_mypage ― 専用ページ（作品の選択と申込）と、別紙（個別契約）の作成・送信・同意・期限（改修計画 P3・P4）
  *
  * 流れ（利用許諾契約書 第3条・第6条、別紙 v1.0）
- *   1. 利用許諾契約を結ぶと、契約番号ごとの専用ページのリンク（MY_PAGE トークン）を登録メールへ送る
+ *   1. 利用許諾契約を結ぶと、契約番号と専用ページの入口（ログイン）を登録メールで案内する
+ *      専用ページには「契約番号＋登録メールアドレス」を入力し、登録メールに届く6桁の確認コードでログインする
  *   2. 専用ページで、二次創作物の名称・利用区分・対象原作を選んで申し込む → Apply_Queue に1行（ロックなし・すぐ返す）
  *   3. 定期実行（processApplyQueue_）が SPLL番号を採番し、条件（対象原作・権利者・料金表の版・支払方法）を固定 → 承認待ち
  *      権利者の決まらない原作があれば個別確認（MANUAL_REVIEW）
@@ -13,7 +14,8 @@
  *   7. 日次（expireBesshi_）：同意待ちは送信から3か月、前払いの入金待ちは追加から3か月で取消
  *
  * 専用ページは入口サイト（S3 の my.html）にあり、Lambda から GAS② の RPC（?rpc=1）で呼ばれる。
- * トークンは URL の # 以降で渡す（サーバーのログや Referer に残さない）。台帳にはハッシュだけを持つ。
+ * ログインすると、ブラウザに一定時間（既定24時間）有効なセッション（MY_PAGE トークン）を渡す。台帳にはハッシュだけを持つ。
+ * 確認コードもハッシュだけを保存し、10分で失効・5回まちがえると使えなくなる。
  * 口座情報はメール・専用ページに出さない（振込先は別紙に付した請求書にだけ載る）。
  */
 
@@ -21,31 +23,34 @@ const MY_PAGE_PURPOSE = 'MY_PAGE';
 const APPLY_TITLE_MAX = 100;
 /** 1日に受け付ける申込の上限（同じ契約番号）。連打・誤操作の歯止め */
 function applyDailyLimit_(){ return num_(getConfig_('APPLY_DAILY_LIMIT', '10')) || 10; }
-function myPageTokenDays_(){ return num_(getConfig_('MY_PAGE_TOKEN_DAYS', '400')) || 400; }
+/** ログインしたままでいられる時間（時間） */
+function myPageSessionHours_(){ return num_(getConfig_('MY_PAGE_SESSION_HOURS', '24')) || 24; }
+const LOGIN_CODE_MINUTES = 10;
+const LOGIN_CODE_MAX_TRIES = 5;
 /** 別紙の同意期限・前払いの入金期限（月）。利用許諾契約書 第3条第4項・第6条第6項 */
 function besshiExpiryMonths_(){ return num_(getConfig_('BESSHI_EXPIRY_MONTHS', '3')) || 3; }
 
-/** 専用ページの URL（入口サイト）。トークンは # の後ろ */
-function myPageUrl_(token){
-  const base = String(getConfig_('MY_PAGE_URL', '') || '').trim();
-  return (base || 'my.html') + '#t=' + encodeURIComponent(token);
+/** 専用ページのログインの URL（入口サイト）。メールにはこれだけを載せる（トークンは載せない） */
+function myPageLoginUrl_(){
+  return String(getConfig_('MY_PAGE_LOGIN_URL', '') || '').trim() || 'login.html';
 }
 
 // ============================================================
-// トークン
+// セッション（ログインで発行。メールでは送らない）
 // ============================================================
-/** 専用ページのトークンを発行する（同じ契約の古いリンクは失効）。平文はここでだけ返す */
-function issueMyPageToken_(agreementNo){
+/** 専用ページのセッションを発行する。ほかの端末のセッションは残す。平文はここでだけ返す */
+function issueMyPageSession_(agreementNo){
   const no = String(agreementNo || '');
   if(!agreementByNo_(no)) throw new Error('DATA_NOT_FOUND: 利用許諾契約がありません: ' + no);
-  revokeMyPageTokens_(no);
   const token = Utilities.getUuid() + randCode_(8);
+  const expires = new Date(Date.now() + myPageSessionHours_() * 3600 * 1000).toISOString();
   appendRow_(ssOps_(), 'Access_Tokens', { token_id: Utilities.getUuid(), contract_id: '', license_id: '', reference_id: '',
     agreement_no: no, purpose: MY_PAGE_PURPOSE, token_hash: hash_(token), status: 'OPEN',
-    expires_at: addDaysIso_(myPageTokenDays_()), max_uses: 0, used_count: 0, last_used_at: '',
+    expires_at: expires, max_uses: 0, used_count: 0, last_used_at: '',
     issued_at: new Date().toISOString(), revoked_at: '' });
-  return token;
+  return { token: token, expires_at: expires };
 }
+/** 契約のセッションをすべて終わらせる（契約の終了で使う） */
 function revokeMyPageTokens_(agreementNo){
   readRows_(ssOps_(), 'Access_Tokens').forEach(function(t){
     if(t.purpose === MY_PAGE_PURPOSE && t.agreement_no === String(agreementNo) && t.status === 'OPEN')
@@ -55,9 +60,9 @@ function revokeMyPageTokens_(agreementNo){
 /** トークン → 有効な利用許諾契約。無効・終了・確認中は利用者向けの言葉で断る */
 function myPageAgreement_(token){
   const tok = resolveToken_(token, MY_PAGE_PURPOSE);
-  if(!tok || !tok.agreement_no) throw new Error('リンクが無効か、有効期限が切れています。入口の「すでに契約している方」から新しいリンクを受け取ってください。');
+  if(!tok || !tok.agreement_no) throw new Error('LOGIN_REQUIRED: ログインの有効期限が切れました。もう一度ログインしてください。');
   const a = agreementByNo_(tok.agreement_no);
-  if(!a) throw new Error('リンクが無効です。事務局へお問い合わせください。');
+  if(!a) throw new Error('LOGIN_REQUIRED: もう一度ログインしてください。');
   if(a.status === 'REVIEW') throw new Error('ご契約の内容を事務局で確認しています。確認が済みしだいメールでお知らせします。');
   if(a.status !== 'ACTIVE') throw new Error('この利用許諾契約は終了しています。');
   return { tok: tok, agreement: a };
@@ -126,7 +131,7 @@ function web_getMyPage(token){
   return {
     agreement_no: a.agreement_no, party_name: a.party_display_name || '',
     signed_at: String(a.signed_at || '').slice(0, 10),
-    link_expires_at: String(ctx.tok.expires_at || '').slice(0, 10),
+    session_expires_at: ctx.tok.expires_at ? Utilities.formatDate(new Date(ctx.tok.expires_at), 'JST', 'yyyy-MM-dd HH:mm') : '',
     cases: cases, queued: queued,
     usage_options: myPageUsageOptions_(),
     max_works: formMaxWorks_(),
@@ -216,45 +221,141 @@ function web_reserveAgreementNo(clientKey){
 }
 
 // ============================================================
-// リンクの再送（入口「すでに契約している方」・P3-6）
+// ログイン（入口「すでに契約している方」）：契約番号＋登録メールアドレス → 確認コード（6桁）→ セッション
 // ============================================================
 /**
- * 受付だけして常に同じ応答を返す（一致の有無を返さない）。照合と送信は定期実行（processLinkRequests_）。
+ * 確認コードを求める。一致の有無にかかわらず同じ応答（login_id）を返す。
+ * 一致したとき：有効な契約 → 登録メールへ確認コード。確認中 → 確認中の案内。終了 → 終了の案内（いずれもコードは送らない）
  *   clientKey … 中継（Lambda）が渡す接続元の識別子（そのまま保存せずハッシュにする）
+ * 台帳（Login_Challenges）には、入力された番号・メールのハッシュ・コードのハッシュだけを残す。
  */
-function web_requestMyPageLink(agreementNo, email, clientKey){
+function web_requestLoginCode(agreementNo, email, clientKey){
   const no = String(agreementNo || '').trim().toUpperCase().slice(0, 32);
   const mail = normalizeEmail_(email);
   const client = hash_('client|' + String(clientKey || ''));
-  const okNo = rateLimit_('linkReqNo:' + no, 3, 3600);
-  const okClient = rateLimit_('linkReqClient:' + client, 3, 3600);
-  if(!okNo || !okClient) return { accepted: false, limited: true };
-  if(/^C-\d{6}-\d{4}$/.test(no) && mail){
-    appendRow_(ssOps_(), 'Link_Requests', { request_id: 'LR-' + Utilities.getUuid(), agreement_no_input: no,
-      email_hash: hash_(mail.toLowerCase()), client_key: client, status: 'RECEIVED', result: '',
-      received_at: new Date().toISOString(), processed_at: '' });
+  const okNo = rateLimit_('loginReqNo:' + no, 5, 3600);
+  const okClient = rateLimit_('loginReqClient:' + client, 10, 3600);
+  if(!okNo || !okClient) throw new Error('短い時間に何度も確認コードが求められました。1時間ほどたってからお試しください。');
+  const id = 'LG-' + Utilities.getUuid();
+  const now = new Date();
+  const row = { challenge_id: id, agreement_no_input: no.replace(/[^A-Z0-9-]/g, ''), email_hash: mail ? hash_(mail.toLowerCase()) : '',
+    code_hash: '', status: 'NO_MATCH', attempts: 0, client_key: client, created_at: now.toISOString(),
+    expires_at: new Date(now.getTime() + LOGIN_CODE_MINUTES * 60 * 1000).toISOString(), used_at: '' };
+  const a = (/^C-\d{6}-\d{4}$/.test(no) && mail) ? agreementByNo_(no) : null;
+  const match = !!a && !!a.contact_email && hash_(String(normalizeEmail_(a.contact_email)).toLowerCase()) === row.email_hash;
+  const vars = match ? { agreement_no: a.agreement_no, party_name: a.party_display_name || 'ご契約者',
+    office_contact: getConfig_('OFFICE_CONTACT', ''), login_url: myPageLoginUrl_() } : null;
+  if(match && a.status === 'ACTIVE'){
+    const code = loginCode_();
+    row.code_hash = hash_(id + '|' + code);
+    row.status = 'PENDING';
+    appendRow_(ssOps_(), 'Login_Challenges', row);
+    vars.code = code; vars.minutes = LOGIN_CODE_MINUTES;
+    sendPlainMail_(normalizeEmail_(a.contact_email), LOGIN_CODE_SUBJECT, LOGIN_CODE_BODY, vars);
+    return { login_id: id };
   }
-  return { accepted: true };
+  if(match && a.status === 'TERMINATED'){
+    row.status = 'ENDED_NOTICE';
+    sendPlainMail_(normalizeEmail_(a.contact_email), AGREEMENT_ENDED_SUBJECT, AGREEMENT_ENDED_BODY, vars);
+  }else if(match && a.status === 'REVIEW'){
+    row.status = 'REVIEW_NOTICE';
+    sendPlainMail_(normalizeEmail_(a.contact_email), AGREEMENT_REVIEW_SUBJECT, AGREEMENT_REVIEW_BODY, vars);
+  }
+  if(row.agreement_no_input) appendRow_(ssOps_(), 'Login_Challenges', row);
+  return { login_id: id };
 }
 
-const MYPAGE_LINK_SUBJECT = '【SPLL】専用ページのリンクをお送りします（契約番号 {{agreement_no}}）';
-const MYPAGE_LINK_BODY = [
+/** 6桁の確認コード（UUID の乱数を SHA-256 にかけ、先頭4バイトから作る） */
+function loginCode_(){
+  const d = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + '|' + Date.now());
+  let n = 0;
+  for(let i = 0; i < 4; i++) n = n * 256 + (d[i] & 255);
+  return String(n % 1000000).padStart(6, '0');
+}
+
+/**
+ * 確認コードでログインする。成功で { token, expires_at, agreement_no }。
+ * コードは10分で失効、5回まちがえると使えない（確認コードを求め直す）。理由は区別せず同じ言葉で断る。
+ */
+function web_verifyLoginCode(loginId, code, clientKey){
+  const id = String(loginId || '').slice(0, 64);
+  const c = String(code || '').replace(/\s/g, '');
+  const client = hash_('client|' + String(clientKey || ''));
+  if(!rateLimit_('loginVerifyClient:' + client, 30, 3600)) throw new Error('短い時間に何度も入力されました。1時間ほどたってからお試しください。');
+  const NG = '確認コードが正しくないか、有効期限が切れています。';
+  if(!/^LG-/.test(id) || !/^\d{6}$/.test(c)) throw new Error(NG);
+  return withLicenseLock_(function(){
+    const ch = readRows_(ssOps_(), 'Login_Challenges').find(function(r){ return r.challenge_id === id; });
+    if(!ch || ch.status !== 'PENDING') throw new Error(NG);
+    if(new Date(ch.expires_at) < new Date()){
+      updateRow_(ssOps_(), 'Login_Challenges', 'challenge_id', id, { status: 'EXPIRED' });
+      throw new Error(NG);
+    }
+    const tries = num_(ch.attempts) + 1;
+    if(hash_(id + '|' + c) !== ch.code_hash){
+      updateRow_(ssOps_(), 'Login_Challenges', 'challenge_id', id,
+        { attempts: tries, status: tries >= LOGIN_CODE_MAX_TRIES ? 'LOCKED' : 'PENDING' });
+      if(tries >= LOGIN_CODE_MAX_TRIES) throw new Error('確認コードを' + LOGIN_CODE_MAX_TRIES + '回まちがえたため、このコードは使えなくなりました。もう一度確認コードを求めてください。');
+      throw new Error(NG);
+    }
+    const a = agreementByNo_(ch.agreement_no_input);
+    if(!a || a.status !== 'ACTIVE'){
+      updateRow_(ssOps_(), 'Login_Challenges', 'challenge_id', id, { attempts: tries, status: 'NOT_ACTIVE' });
+      throw new Error('この利用許諾契約ではログインできません。事務局へお問い合わせください。');
+    }
+    updateRow_(ssOps_(), 'Login_Challenges', 'challenge_id', id, { attempts: tries, status: 'USED', used_at: new Date().toISOString() });
+    const s = issueMyPageSession_(a.agreement_no);
+    logEvent_('agreement', a.agreement_no, 'system', null, { my_page_login: true });
+    return { token: s.token, expires_at: s.expires_at, agreement_no: a.agreement_no };
+  });
+}
+
+/** ログアウト（このブラウザのセッションだけ終わらせる）。無効なトークンでもエラーにしない */
+function web_logoutMyPage(token){
+  const tok = resolveToken_(token, MY_PAGE_PURPOSE);
+  if(tok) updateRow_(ssOps_(), 'Access_Tokens', 'token_id', tok.token_id, { status: 'REVOKED', revoked_at: new Date().toISOString() });
+  return { ok: true };
+}
+
+const LOGIN_CODE_SUBJECT = '【SPLL】専用ページの確認コード（契約番号 {{agreement_no}}）';
+const LOGIN_CODE_BODY = [
   '{{party_name}} 様', '',
-  'SPLL事業TRPG事務局です。契約番号 {{agreement_no}} の専用ページのリンクをお送りします。',
-  '専用ページでは、二次創作物ごとの申込（対象原作の選択）と、申込の状況の確認ができます。', '',
-  '{{my_page_url}}', '',
-  '・このリンクは {{expires_at}} まで使えます。以前にお送りしたリンクは使えなくなりました。',
-  '・リンクは他の人に教えないでください。',
+  'SPLL事業TRPG事務局です。契約番号 {{agreement_no}} の専用ページへのログインのため、確認コードをお送りします。', '',
+  '確認コード：{{code}}', '',
+  '・ログインの画面にこのコードを入力してください。{{minutes}}分で使えなくなります。',
+  '・このコードは他の人に教えないでください。事務局がコードをおたずねすることはありません。',
   '・事務局がメールで振込先をお知らせすることはありません。振込先は別紙に付した請求書にだけ記載しています。', '',
-  'お心当たりのない場合は、このメールを破棄してください。',
+  'ログインに心当たりのない場合は、このメールを破棄してください（コードを入力しなければログインされません）。',
   'お問い合わせ：{{office_contact}}'
 ].join('\n');
 const AGREEMENT_ENDED_SUBJECT = '【SPLL】ご契約の状況について（契約番号 {{agreement_no}}）';
 const AGREEMENT_ENDED_BODY = [
   '{{party_name}} 様', '',
-  'SPLL事業TRPG事務局です。専用ページのリンクの再送のお申し出を受け付けましたが、契約番号 {{agreement_no}} の利用許諾契約は終了しています。',
+  'SPLL事業TRPG事務局です。専用ページへのログインのお申し出を受け付けましたが、契約番号 {{agreement_no}} の利用許諾契約は終了しています。',
   '新たにご利用になる場合は、入口のページの「はじめての方」から利用許諾契約をお申し込みください。', '',
   'お心当たりのない場合は、このメールを破棄してください。',
+  'お問い合わせ：{{office_contact}}'
+].join('\n');
+const AGREEMENT_REVIEW_SUBJECT = '【SPLL】ご契約の確認中です（契約番号 {{agreement_no}}）';
+const AGREEMENT_REVIEW_BODY = [
+  '{{party_name}} 様', '',
+  'SPLL事業TRPG事務局です。専用ページへのログインのお申し出を受け付けましたが、契約番号 {{agreement_no}} の利用許諾契約は、事務局で内容を確認しています。',
+  '確認が済みしだい、メールでお知らせします。それまでは専用ページをお使いいただけません。', '',
+  'お心当たりのない場合は、このメールを破棄してください。',
+  'お問い合わせ：{{office_contact}}'
+].join('\n');
+const MYPAGE_WELCOME_SUBJECT = '【SPLL】専用ページのご案内（契約番号 {{agreement_no}}）';
+const MYPAGE_WELCOME_BODY = [
+  '{{party_name}} 様', '',
+  'SPLL事業TRPG事務局です。利用許諾契約（契約番号 {{agreement_no}}）がご利用いただける状態になりました。',
+  '専用ページでは、二次創作物ごとの申込（対象原作の選択）と、申込の状況の確認ができます。', '',
+  '■ 専用ページへのログイン',
+  '{{login_url}}',
+  '1. 契約番号（{{agreement_no}}）と、このメールを受け取ったメールアドレスを入力します。',
+  '2. このメールアドレスに6桁の確認コードが届きます。コードを入力するとログインできます。', '',
+  '・契約番号は、締結した利用許諾契約書にも記載しています。このメールは保存しておいてください。',
+  '・事務局がメールで振込先をお知らせすることはありません。振込先は別紙に付した請求書にだけ記載しています。', '',
+  'お心当たりのない場合は、事務局へお知らせください。',
   'お問い合わせ：{{office_contact}}'
 ].join('\n');
 
@@ -265,45 +366,36 @@ function sendPlainMail_(to, subjectTpl, bodyTpl, vars){
   if(reply) opts.replyTo = reply;
   MailApp.sendEmail(opts);
 }
-/** 専用ページのリンクを発行して登録メールへ送る（古いリンクは失効） */
-function sendMyPageLink_(agreementNo){
+/** 専用ページの案内（契約番号とログインの入口）を登録メールへ送る。トークン・コードは載せない */
+function sendMyPageGuide_(agreementNo){
   const a = agreementByNo_(agreementNo);
   if(!a || a.status !== 'ACTIVE') throw new Error('STATE_ERROR: 有効な利用許諾契約ではありません: ' + agreementNo);
   const to = normalizeEmail_(a.contact_email);
   if(!to) throw new Error('VALIDATION_ERROR: 登録メールアドレスがありません: ' + agreementNo);
-  const token = issueMyPageToken_(a.agreement_no);
-  sendPlainMail_(to, getConfig_('MYPAGE_LINK_EMAIL_SUBJECT', MYPAGE_LINK_SUBJECT), getConfig_('MYPAGE_LINK_EMAIL_BODY', MYPAGE_LINK_BODY), {
-    agreement_no: a.agreement_no, party_name: a.party_display_name || 'ご契約者', my_page_url: myPageUrl_(token),
-    expires_at: addDaysIso_(myPageTokenDays_()).slice(0, 10), office_contact: getConfig_('OFFICE_CONTACT', '') });
-  logEvent_('agreement', a.agreement_no, 'system', null, { my_page_link_sent: true, to_domain: to.split('@')[1] || '' });
+  sendPlainMail_(to, getConfig_('MYPAGE_GUIDE_EMAIL_SUBJECT', MYPAGE_WELCOME_SUBJECT), getConfig_('MYPAGE_GUIDE_EMAIL_BODY', MYPAGE_WELCOME_BODY), {
+    agreement_no: a.agreement_no, party_name: a.party_display_name || 'ご契約者', login_url: myPageLoginUrl_(),
+    office_contact: getConfig_('OFFICE_CONTACT', '') });
+  logEvent_('agreement', a.agreement_no, 'system', null, { my_page_guide_sent: true, to_domain: to.split('@')[1] || '' });
   return true;
 }
 
 /**
- * リンクの送付・再送の受付を処理する（5分ごと）。
- *   利用者の再送：契約番号とメールのハッシュが一致したときだけ送る。終了した契約には終了の案内。一致しなければ何もしない
- *   事務局・締結処理からの送付（client_key = 'system'）：照合なしで送る（enqueueMyPageLink_）
+ * 専用ページの案内の送付予約を処理する（5分ごと）。締結・確認済み・事務局からの再送（enqueueMyPageGuide_）。
  */
-function processLinkRequests_(){
+function processMyPageGuides_(){
   const out = { processed: 0, sent: 0, errors: 0 };
-  readRows_(ssOps_(), 'Link_Requests').filter(function(r){ return r.status === 'RECEIVED'; }).forEach(function(r){
+  readRows_(ssOps_(), 'Link_Requests').filter(function(r){ return r.status === 'RECEIVED' && r.client_key === 'system'; }).forEach(function(r){
     let result = '';
     try{
       const a = agreementByNo_(r.agreement_no_input);
-      const system = r.client_key === 'system';
-      const match = a && (system || hash_(String(normalizeEmail_(a.contact_email)).toLowerCase()) === r.email_hash);
-      if(!match) result = 'NO_MATCH';
-      else if(a.status === 'ACTIVE'){ sendMyPageLink_(a.agreement_no); result = 'SENT'; out.sent++; }
-      else if(a.status === 'TERMINATED' && !system){
-        sendPlainMail_(normalizeEmail_(a.contact_email), AGREEMENT_ENDED_SUBJECT, AGREEMENT_ENDED_BODY,
-          { agreement_no: a.agreement_no, party_name: a.party_display_name || 'ご契約者', office_contact: getConfig_('OFFICE_CONTACT', '') });
-        result = 'ENDED_NOTICE';
-      }else result = 'NOT_ACTIVE:' + a.status;
+      if(!a) result = 'NO_MATCH';
+      else if(a.status === 'ACTIVE'){ sendMyPageGuide_(a.agreement_no); result = 'SENT'; out.sent++; }
+      else result = 'NOT_ACTIVE:' + a.status;
       updateRow_(ssOps_(), 'Link_Requests', 'request_id', r.request_id, { status: 'DONE', result: result, processed_at: new Date().toISOString() });
     }catch(e){
       out.errors++;
       updateRow_(ssOps_(), 'Link_Requests', 'request_id', r.request_id, { status: 'ERROR', result: String(e && e.message || e).slice(0, 200), processed_at: new Date().toISOString() });
-      logError_('PROCESSING_ERROR', 'linkRequest', e, { request_id: r.request_id });
+      logError_('PROCESSING_ERROR', 'myPageGuide', e, { request_id: r.request_id });
     }
     out.processed++;
   });

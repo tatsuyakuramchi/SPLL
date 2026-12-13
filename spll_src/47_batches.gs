@@ -26,7 +26,7 @@ function trigger_every5min(){                     // Webhook再処理＋AI審査
   batchRun_('runAiReviews', batch_runAiReviews_);
   batchRun_('retryBadgeJobs', retryBadgeJobs_);
   batchRun_('sendGuideEmails', batch_sendGuideEmails_);   // 締結後の案内メール自動送信（失敗は再試行→人手へ）
-  batchRun_('processLinkRequests', processLinkRequests_); // 専用ページのリンクの送付・再送（45_mypage）
+  batchRun_('processMyPageGuides', processMyPageGuides_); // 専用ページの案内の送付・再送（45_mypage）
   batchRun_('processApplyQueue', processApplyQueue_);     // 専用ページの申込 → SPLL番号・条件の確定 → 承認待ち
   batchRun_('processBesshiSend', processBesshiSend_);     // 承認済みの別紙を作成して CloudSign で送る
 }

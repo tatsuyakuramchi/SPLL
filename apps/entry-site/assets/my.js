@@ -1,30 +1,37 @@
 /*
  * SPLL 専用ページ。Lambda（API_BASE）だけを呼ぶ。
- *   POST /api/my   {action:'get'|'apply'|'submit_link', token, ...} → GAS② web_getMyPage / web_applyWorks / web_getSubmitLinkFromMyPage
+ *   POST /api/my   {action:'get'|'apply'|'submit_link'|'logout', token, ...}
+ *                  → GAS② web_getMyPage / web_applyWorks / web_getSubmitLinkFromMyPage / web_logoutMyPage
  *   GET  /api/works                                                  → GAS② web_listPublishedWorks（Lambda でキャッシュ）
- * トークンは URL の # で受け取り、すぐアドレス欄から消す（このタブの sessionStorage にだけ置く）。
+ * セッションは login.html（契約番号＋登録メール＋確認コード）で受け取り、このブラウザの localStorage に期限つきで置く。
+ * ないとき・期限切れ・サーバーが LOGIN_REQUIRED を返したときは login.html へ戻す。
  * 画面に出す値はすべて textContent で入れる（HTML として解釈しない）。
  */
 {
   const C = window.SPLL_CONFIG || { API_BASE: '', LINKS: {} };
   const $ = id => document.getElementById(id);
   const PREVIEW = !C.API_BASE;
-  const KEY = 'spll_my_t';
+  const KEY = 'spll_my_s';
   const PAGE = 40;
 
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
   const say = (node, text, err) => { node.className = 'msg' + (err ? ' err' : ''); node.textContent = text; };
-  const store = { get() { try { return sessionStorage.getItem(KEY) || ''; } catch (_) { return ''; } },
-    set(v) { try { sessionStorage.setItem(KEY, v); } catch (_) {} } };
+  const store = {
+    get() {
+      try {
+        const v = JSON.parse(localStorage.getItem(KEY) || 'null');
+        if (v && v.t && new Date(v.exp) > new Date()) return v.t;
+        localStorage.removeItem(KEY);
+      } catch (_) {}
+      return '';
+    },
+    clear() { try { localStorage.removeItem(KEY); } catch (_) {} }
+  };
 
-  // ---- トークン ----
-  let token = '';
-  const m = location.hash.match(/[#&]t=([^&]+)/);
-  if (m) {
-    try { token = decodeURIComponent(m[1]); } catch (_) { token = m[1]; }
-    store.set(token);
-    history.replaceState(null, '', location.pathname + location.search);
-  } else token = store.get();
+  // ---- セッション ----
+  const token = store.get();
+  const toLogin = () => { store.clear(); location.replace('login.html'); };
+  if (!token && !PREVIEW) toLogin();
 
   // ---- 通信 ----
   const call = async (method, path, body) => {
@@ -35,7 +42,11 @@
       if (r.status === 429) throw new Error('短い時間に操作が続きました。少し待ってからもう一度お試しください。');
       const j = await r.json().catch(() => null);
       if (!j) throw new Error('通信に失敗しました。時間をおいてもう一度お試しください。');
-      if (!j.ok) throw new Error(j.error || '処理できませんでした。');
+      if (!j.ok) {
+        const msg = String(j.error || '処理できませんでした。');
+        if (/^LOGIN_REQUIRED/.test(msg)) { toLogin(); throw new Error('もう一度ログインしてください。'); }
+        throw new Error(msg);
+      }
       return j.result;
     } catch (e) {
       if (e.name === 'AbortError') throw new Error('応答がありません。時間をおいてもう一度お試しください。');
@@ -46,7 +57,8 @@
     get: () => PREVIEW ? Promise.resolve(demo.page()) : call('POST', '/api/my', { action: 'get', token }),
     works: () => PREVIEW ? Promise.resolve(demo.works) : call('GET', '/api/works'),
     apply: data => PREVIEW ? Promise.resolve(demo.apply(data)) : call('POST', '/api/my', { action: 'apply', token, data }),
-    submitLink: id => PREVIEW ? Promise.resolve({ url: '' }) : call('POST', '/api/my', { action: 'submit_link', token, license_id: id })
+    submitLink: id => PREVIEW ? Promise.resolve({ url: '' }) : call('POST', '/api/my', { action: 'submit_link', token, license_id: id }),
+    logout: () => PREVIEW ? Promise.resolve({ ok: true }) : call('POST', '/api/my', { action: 'logout', token })
   };
 
   // ---- 状態 ----
@@ -195,14 +207,14 @@
     S.page = await api.get();
     $('agNo').textContent = S.page.agreement_no;
     $('agName').textContent = S.page.party_name || '—';
-    $('agExp').textContent = S.page.link_expires_at || '—';
+    $('agExp').textContent = S.page.session_expires_at || '—';
     $('maxWorks').textContent = S.page.max_works;
     $('titleMax').textContent = S.page.title_max;
     renderCases();
   }
 
   async function start() {
-    if (!token && !PREVIEW) return gate('リンクの情報がありません。メールで届いたリンクから開くか、リンクを再送してください。');
+    if (!token && !PREVIEW) return;
     try {
       const [, works] = await Promise.all([refresh(), api.works()]);
       S.works = works || [];
@@ -221,6 +233,11 @@
   $('more').addEventListener('click', () => { S.shown += PAGE; renderWorks(); });
   $('reload').addEventListener('click', () => refresh().catch(e => alertMsg(e.message, true)));
   $('applyForm').addEventListener('submit', submit);
+  $('logoutBtn').addEventListener('click', async () => {
+    $('logoutBtn').disabled = true;
+    try { await api.logout(); } catch (_) { /* 失敗してもこのブラウザからは消す */ }
+    toLogin();
+  });
 
   // ---- プレビュー用のデータ（API_BASE が空のときだけ使う。架空の内容） ----
   const demo = {
@@ -238,7 +255,7 @@
     ],
     queued: [],
     page() {
-      return { agreement_no: 'C-202612-0004', party_name: '山田 太郎（サンプル）', link_expires_at: '2028-01-17', cases: this.cases, queued: this.queued,
+      return { agreement_no: 'C-202612-0004', party_name: '山田 太郎（サンプル）', session_expires_at: '2026-12-14 18:30', cases: this.cases, queued: this.queued,
         usage_options: [
           { category: '商品販売（同人誌・物販）', fee_label: '16,500円（税込）／二次創作物1つ', payment_timing: 'PREPAID', payment_label: '前払い' },
           { category: '電子書籍', fee_label: '販売額（税抜）の10%', payment_timing: 'OFFSET', payment_label: '相殺' },

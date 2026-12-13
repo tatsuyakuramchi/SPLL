@@ -26,15 +26,16 @@
   <div id="gate" class="panel" hidden>
     <h2>専用ページを開けませんでした</h2>
     <p id="gateMsg" class="lede"></p>
-    <div class="actions"><a class="btn primary" href="resend.html">リンクを再送する</a><a class="btn ghost" href="index.html">トップへ</a></div>
+    <div class="actions"><a class="btn primary" href="login.html">ログインする</a><a class="btn ghost" href="index.html">トップへ</a></div>
   </div>
 
   <div id="app" hidden>
     <section class="who-bar" aria-label="ご契約">
       <div><span class="k">契約番号</span><b id="agNo">—</b></div>
       <div><span class="k">お名前</span><b id="agName">—</b></div>
-      <div><span class="k">このリンクの期限</span><b id="agExp">—</b></div>
-      <p class="hint">このページのリンクは他の人に教えないでください。事務局がメールで振込先を案内することはありません。</p>
+      <div><span class="k">ログインの期限</span><b id="agExp">—</b></div>
+      <button class="btn ghost small logout" type="button" id="logoutBtn">ログアウト</button>
+      <p class="hint">共用のパソコンでは、使い終わったらログアウトしてください。事務局がメールで振込先を案内することはありません。</p>
     </section>
 
     <section id="cases" class="block" aria-labelledby="casesH">

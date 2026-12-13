@@ -45,27 +45,4 @@
       }
     });
   }
-
-  // すでに契約している方：結果にかかわらず同じ案内を出す（登録の有無を画面に出さない）
-  const rf = $('resendForm');
-  if (rf) {
-    const DONE = '受け付けました。入力内容が登録と一致した場合、登録のメールアドレスへ専用ページのリンクを送ります。数分たっても届かない場合は、迷惑メールのフォルダもご確認ください。';
-    rf.addEventListener('submit', async e => {
-      e.preventDefault();
-      const msg = $('resendMsg'), btn = $('resendBtn');
-      const no = $('agreementNo').value.trim(), mail = $('email').value.trim();
-      if (!no || !mail) return say(msg, '契約番号とメールアドレスを入力してください。', true);
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return say(msg, 'メールアドレスの形式を確認してください。', true);
-      if ($('website2').value) return say(msg, DONE);
-      if (!C.API_BASE) return say(msg, DONE + '（プレビューのため送信していません）');
-      btn.disabled = true;
-      try {
-        const r = await post('/api/link-request', { agreement_no: no, email: mail });
-        if (r.status === 429) say(msg, '短い時間に何度も送られました。1時間ほどたってからお試しください。', true);
-        else if (r.status >= 500) say(msg, '受け付けられませんでした。時間をおいてもう一度お試しください。', true);
-        else { say(msg, DONE); rf.reset(); }
-      } catch (_) { say(msg, '受け付けられませんでした。時間をおいてもう一度お試しください。', true); }
-      finally { btn.disabled = false; }
-    });
-  }
 }

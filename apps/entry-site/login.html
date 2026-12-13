@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>SPLL 専用ページへのログイン</title>
+<meta name="description" content="契約番号と登録メールアドレス、メールで届く確認コードでSPLL専用ページにログインする。">
+<meta name="claude:search" content="すでにSPLLの利用許諾契約を結んだ人が専用ページにログインする画面。契約番号と登録メールアドレスを入力すると、登録メールに6桁の確認コードが届く。コードを入力するとログインでき、24時間はログインしたままになる。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+<header class="hd"><div class="in">
+  <a class="logo" href="index.html"><b>SPLL</b><span>TRPG二次創作ライセンス</span></a>
+  <nav class="nav" aria-label="サイト内">
+    <a href="index.html#flow">手続きの流れ</a><a href="index.html#pay">支払い</a><a href="index.html#faq">よくある質問</a><a href="login.html">ログイン</a>
+  </nav>
+</div></header>
+
+<main id="main" class="page"><div class="in">
+  <div class="crumb"><a href="index.html">トップ</a> ／ すでに契約している方</div>
+  <h1>専用ページにログイン</h1>
+  <p class="lede">作品の申込と申込の状況の確認は、専用ページで行います。契約番号と登録したメールアドレスを入力すると、そのメールアドレスに6桁の確認コードが届きます。</p>
+
+  <form class="panel" id="loginForm" novalidate>
+    <ol class="stepper" aria-label="ログインの手順"><li class="on">番号とメール</li><li>確認コード</li></ol>
+    <div class="field"><label for="agreementNo">契約番号</label><small>契約のご案内メールと、締結した利用許諾契約書に記載しています（例：C-202612-0001）</small><input id="agreementNo" name="agreement_no" inputmode="text" autocomplete="username" autocapitalize="characters" spellcheck="false" maxlength="40" required></div>
+    <div class="field"><label for="email">登録したメールアドレス</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" required></div>
+    <input class="hp" type="text" id="website2" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div class="actions"><button class="btn primary" type="submit" id="loginBtn">確認コードを送る</button></div>
+    <div id="loginMsg" role="status" aria-live="polite"></div>
+  </form>
+
+  <form class="panel" id="codeForm" hidden novalidate>
+    <ol class="stepper" aria-label="ログインの手順"><li class="done">番号とメール</li><li class="on">確認コード</li></ol>
+    <p class="lede">入力した内容が登録と一致した場合、登録のメールアドレスへ6桁の確認コードを送りました。コードは10分間使えます。</p>
+    <div class="field"><label for="code">確認コード（6桁）</label><input id="code" name="code" class="code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required></div>
+    <div class="actions"><button class="btn primary" type="submit" id="codeBtn">ログイン</button><button class="btn ghost" type="button" id="backBtn">入力をやり直す</button></div>
+    <div id="codeMsg" role="status" aria-live="polite"></div>
+  </form>
+
+  <div class="panel">
+    <h2>ご注意</h2>
+    <ul class="steps-mini">
+      <li>確認コードは登録済みのメールアドレスにだけ送ります。数分たっても届かない場合は、入力した内容と迷惑メールのフォルダをご確認ください。</li>
+      <li>コードを5回まちがえると、そのコードは使えなくなります。もう一度コードを求めてください。</li>
+      <li>ログインすると、このブラウザでは24時間ログインしたままになります。共用のパソコンでは、使い終わったら専用ページの「ログアウト」を押してください。</li>
+      <li>確認コードは他の人に教えないでください。事務局がコードをおたずねすることはありません。</li>
+      <li>メールアドレスが変わった方は、<a data-link="contact" href="#">事務局へご連絡</a>ください。</li>
+      <li>契約が終了している場合は、コードの代わりにその旨のご案内をお送りします。新しく申し込む場合は<a href="start.html">はじめての方</a>からお手続きください。</li>
+    </ul>
+  </div>
+</div></main>
+
+<footer class="ft"><div class="in">
+  <span>SPLL事業TRPG事務局（代表法人 株式会社アークライト）</span>
+  <nav aria-label="文書"><a data-link="contract" href="#">利用許諾契約書</a><a data-link="guideline" href="#">ガイドライン</a><a data-link="privacy" href="#">プライバシー</a><a data-link="contact" href="#">お問い合わせ</a></nav>
+</div></footer>
+<script src="config.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/login.js"></script>
+</body>
+</html>
