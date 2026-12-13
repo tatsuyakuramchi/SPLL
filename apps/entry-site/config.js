@@ -7,6 +7,8 @@ window.SPLL_CONFIG = {
   API_BASE: '',
   // formrun（クラウドサインフォーム）の遷移先として許すオリジン。Lambda が返す URL がこれ以外なら移動しない
   FORM_ORIGINS: ['https://form.run'],
+  // 専用ページから作品の提出ページへ移るときに許すオリジン（GAS② の Web アプリ）
+  SUBMIT_ORIGINS: ['https://script.google.com'],
   // 公開文書（S3 に同梱するか、外部の公開URL）
   LINKS: {
     contract: 'docs/spll-license-agreement.pdf',   // 利用許諾契約書（ひな形）

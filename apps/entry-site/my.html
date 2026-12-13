@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>SPLL 専用ページ</title>
+<meta name="description" content="SPLL利用許諾契約の専用ページ。二次創作物ごとに対象原作を選んで申し込み、申込の状況を確認する。">
+<meta name="claude:search" content="SPLLの利用許諾契約を結んだクリエーターの専用ページ。二次創作物の名称、利用区分、対象原作を選んで申し込む。申込ごとの状況（確認中、別紙の同意待ち、入金待ち、提出待ち、審査中、認証済み）と期限を見て、許諾が有効になった作品を提出する。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">本文へ</a>
+<header class="hd"><div class="in">
+  <a class="logo" href="index.html"><b>SPLL</b><span>TRPG二次創作ライセンス</span></a>
+  <nav class="nav" aria-label="ページ内">
+    <a href="#cases">申込の状況</a><a href="#apply">新しく申し込む</a><a href="index.html#flow">手続きの流れ</a><a href="index.html#faq">よくある質問</a>
+  </nav>
+</div></header>
+
+<main id="main" class="page my"><div class="in">
+  <div id="gate" class="panel" hidden>
+    <h2>専用ページを開けませんでした</h2>
+    <p id="gateMsg" class="lede"></p>
+    <div class="actions"><a class="btn primary" href="resend.html">リンクを再送する</a><a class="btn ghost" href="index.html">トップへ</a></div>
+  </div>
+
+  <div id="app" hidden>
+    <section class="who-bar" aria-label="ご契約">
+      <div><span class="k">契約番号</span><b id="agNo">—</b></div>
+      <div><span class="k">お名前</span><b id="agName">—</b></div>
+      <div><span class="k">このリンクの期限</span><b id="agExp">—</b></div>
+      <p class="hint">このページのリンクは他の人に教えないでください。事務局がメールで振込先を案内することはありません。</p>
+    </section>
+
+    <section id="cases" class="block" aria-labelledby="casesH">
+      <div class="block-hd"><h1 id="casesH">申込の状況</h1><button class="btn ghost small" type="button" id="reload">最新にする</button></div>
+      <p class="lede">二次創作物ごとに1件です。カードの「次にすること」を確認してください。</p>
+      <div id="queued"></div>
+      <div id="caseList" class="cases"></div>
+      <p id="noCases" class="empty" hidden>まだ申込はありません。下の「新しく申し込む」から始めてください。</p>
+    </section>
+
+    <section id="apply" class="block" aria-labelledby="applyH">
+      <h1 id="applyH">新しく申し込む</h1>
+      <p class="lede">二次創作物1つにつき1回申し込みます。事務局が内容を確認したあと、クラウドサインから別紙（許諾作品通知書）が届きます。別紙に同意すると、この申込が利用許諾契約に追加されます。</p>
+      <form id="applyForm" novalidate>
+        <fieldset class="panel step">
+          <legend><span class="n">1</span>二次創作物の名称（予定）</legend>
+          <div class="field">
+            <label for="title">名称</label>
+            <small>別紙と請求書に載ります。仮の名称でかまいません（あとで変わっても手続きは要りません）。</small>
+            <input id="title" maxlength="100" autocomplete="off" required>
+            <small class="count"><span id="titleCount">0</span>／<span id="titleMax">100</span>文字</small>
+          </div>
+        </fieldset>
+
+        <fieldset class="panel step">
+          <legend><span class="n">2</span>利用区分</legend>
+          <p class="sub">利用区分で利用許諾料と支払方法が決まります。対象原作の数では金額は変わりません。</p>
+          <div id="usageList" class="usage" role="radiogroup" aria-label="利用区分"></div>
+        </fieldset>
+
+        <fieldset class="panel step">
+          <legend><span class="n">3</span>対象原作</legend>
+          <p class="sub">二次創作物で使う原作を選んでください（<span id="maxWorks">5</span>件まで）。</p>
+          <div class="picker">
+            <div class="pick-list">
+              <div class="filters">
+                <div class="field"><label for="q">原作をさがす</label><input id="q" type="search" placeholder="作品名・出版社" autocomplete="off"></div>
+                <div class="field"><label for="cat">分類</label><select id="cat"><option value="">すべて</option></select></div>
+              </div>
+              <p id="hitCount" class="sub" aria-live="polite"></p>
+              <ul id="workList" class="works"></ul>
+              <button type="button" class="btn ghost small" id="more" hidden>さらに表示</button>
+            </div>
+            <aside class="pick-sel" aria-label="選んだ原作">
+              <h2>選んだ原作 <span id="selCount">0</span>件</h2>
+              <ul id="selList" class="chips"></ul>
+              <p id="selEmpty" class="sub">まだ選んでいません。</p>
+            </aside>
+          </div>
+        </fieldset>
+
+        <fieldset class="panel step">
+          <legend><span class="n">4</span>内容の確認</legend>
+          <dl class="sum" id="summary">
+            <dt>名称</dt><dd id="sTitle">—</dd>
+            <dt>利用区分</dt><dd id="sUsage">—</dd>
+            <dt>利用許諾料</dt><dd id="sFee">—</dd>
+            <dt>支払方法</dt><dd id="sPay">—</dd>
+            <dt>対象原作</dt><dd id="sWorks">—</dd>
+          </dl>
+          <p id="payNote" class="sub"></p>
+          <label class="check"><input type="checkbox" id="agree"> 申込の内容を確認しました。別紙は事務局の確認後にクラウドサインで届き、同意した時点で利用許諾契約に追加されることを理解しました。</label>
+          <div class="actions"><button class="btn primary" type="submit" id="applyBtn" disabled>この内容で申し込む</button></div>
+          <div id="applyMsg" role="status" aria-live="polite"></div>
+        </fieldset>
+      </form>
+    </section>
+  </div>
+  <p id="loading" class="lede">読み込んでいます…</p>
+</div></main>
+
+<footer class="ft"><div class="in">
+  <span>SPLL事業TRPG事務局（代表法人 株式会社アークライト）</span>
+  <nav aria-label="文書"><a data-link="contract" href="#">利用許諾契約書</a><a data-link="guideline" href="#">ガイドライン</a><a data-link="fees" href="#">料金表</a><a data-link="contact" href="#">お問い合わせ</a></nav>
+</div></footer>
+<script src="config.js"></script>
+<script src="assets/app.js"></script>
+<script src="assets/my.js"></script>
+</body>
+</html>

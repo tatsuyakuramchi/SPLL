@@ -24,7 +24,13 @@ function workflowRpcHandlers_(){
     web_getSubmitLinkFromGuide:  function(token){ return web_getSubmitLinkFromGuide(token); },
     web_verifyCertificate:       function(certId, code){ return web_verifyCertificate(certId, code); },
     web_getBadgeContext:         function(token){ return web_getBadgeContext(token); },
-    web_getBadgeImage:           function(token, size){ return web_getBadgeImage(token, size); }
+    web_getBadgeImage:           function(token, size){ return web_getBadgeImage(token, size); },
+    // 専用ページ（入口サイト my.html → Lambda → ここ）
+    web_getMyPage:               function(token){ return web_getMyPage(token); },
+    web_listPublishedWorks:      function(){ return web_listPublishedWorks(); },
+    web_applyWorks:              function(token, data){ return web_applyWorks(token, data); },
+    web_getSubmitLinkFromMyPage: function(token, licenseId){ return web_getSubmitLinkFromMyPage(token, licenseId); },
+    web_requestMyPageLink:       function(no, email, clientKey){ return web_requestMyPageLink(no, email, clientKey); }
   };
 }
 

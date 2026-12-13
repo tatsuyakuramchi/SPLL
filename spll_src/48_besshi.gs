@@ -176,6 +176,70 @@ function besshiPdfBlob_(t, cfg){
   return Utilities.newBlob(html, 'text/html', 'besshi.html').getAs('application/pdf').setName('SPLL別紙_' + t.license_id + '.pdf');
 }
 
+// ============================================================
+// 別紙の条件（台帳から組み立てる。送信時と同意時で同じ結果になる）
+// ============================================================
+/**
+ * 申込時の料金表の版にある行（Fee_Schedule_Versions）。版が無ければ null（今の料金表で計算する）。
+ * 料金表をあとで直しても、送った別紙と同意時の照合がずれないようにする。
+ */
+function feeRuleAtVersion_(usageCategory, version){
+  if(!version) return null;
+  const v = readRows_(ssOps_(), 'Fee_Schedule_Versions').find(function(x){ return String(x.version) === String(version); });
+  if(!v) return null;
+  const list = parseJson_(String(v.rows_json || '').replace(/^'/, ''), []);
+  return (Array.isArray(list) ? list : []).find(function(r){ return String(r.usage_category) === String(usageCategory) && String(r.active) !== 'false'; }) || null;
+}
+function jstDateLabel_(iso, withTime){
+  if(!iso) return '';
+  return Utilities.formatDate(new Date(iso), 'JST', withTime ? "yyyy'年'MM'月'dd'日' HH'時'mm'分'" : "yyyy'年'MM'月'dd'日'");
+}
+/**
+ * 別紙の条件（besshiHtml_ に渡す t）。
+ *   opts.assignInvoice … 前払いで請求書番号が無ければ採番して台帳に書く（送信時だけ true）
+ *   opts.issuedAt      … 作成日（ISO）。省略時は台帳の besshi_sent_at、それも無ければ今
+ */
+function besshiTermsFor_(licenseId, opts){
+  opts = opts || {};
+  const k = readRows_(ssOps_(), 'License_Cases').find(function(x){ return x.license_id === String(licenseId || ''); });
+  if(!k) throw new Error('DATA_NOT_FOUND: ライセンス案件がありません: ' + licenseId);
+  const a = agreementByNo_(k.agreement_no) || {};
+  const works = readRows_(ssOps_(), 'License_Works').filter(function(w){ return w.license_id === k.license_id && String(w.active) !== 'false'; });
+  const fee = computeFeeTerms_(k.usage_category, works.length, feeRuleAtVersion_(k.usage_category, k.fee_schedule_version));
+  const timing = k.payment_timing || fee.payment_timing || 'PREPAID';
+  let invoiceNo = String(k.invoice_no || '');
+  if(timing === 'PREPAID' && !invoiceNo && opts.assignInvoice){
+    invoiceNo = newId_('INV');
+    updateLicenseCaseInfo_(k.license_id, { invoice_no: invoiceNo });
+  }
+  const q = readRows_(ssOps_(), 'Apply_Queue').find(function(x){ return x.queue_id === k.application_ref; });
+  const defaults = {
+    PREPAID:  { term: '入金を確認した日から、本契約の有効期間中', due: '本別紙が本契約に追加された日から3か月以内（入金の確認で許諾が有効になります）' },
+    POSTPAID: { term: '本別紙が本契約に追加された日から、本契約の有効期間中', due: '料金表に定める精算日（事務局が精算書でお知らせします）' },
+    OFFSET:   { term: '本別紙が本契約に追加された日から、本契約の有効期間中', due: '電子書籍配信会社からの入金と相殺し、残額をお支払いします（精算書でお知らせします）' }
+  }[timing] || { term: '', due: '' };
+  return {
+    license_id: k.license_id, agreement_no: k.agreement_no || '',
+    party_name: k.party_display_name || a.party_display_name || '', circle_name: '',
+    creation_title: k.creation_title || '',
+    usage_category: k.usage_category || '',
+    license_term: defaults.term,
+    territory: getConfig_('LICENSE_TERRITORY', '日本国内'),
+    fee_amount_or_rate: fee.fee_amount_or_rate,
+    fee_schedule_version: k.fee_schedule_version || currentFeeScheduleVersion_() || '（版なし）',
+    fee_amount_incl_tax: fee.fee_model === 'RATE' ? null : fee.amount,
+    invoice_no: invoiceNo,
+    payment_timing: timing,
+    payment_due: fee.payment_due || defaults.due,
+    reporting_terms: fee.reporting_requirement || (fee.requires_usage_report ? '料金表の定めにより、利用報告をお願いします' : '利用報告は不要'),
+    special_terms: fee.special_terms || '',
+    applied_at: jstDateLabel_((q && q.received_at) || k.created_at, true),
+    issued_at: jstDateLabel_(opts.issuedAt || k.besshi_sent_at || new Date().toISOString(), false),
+    works: works.map(function(w){ return { work_id: w.work_id, work_title: w.work_name_snapshot,
+      licensor_name: w.partner_name_snapshot, credit_text: w.credit_snapshot }; })
+  };
+}
+
 /** 試作用のサンプル条件（架空の作品・権利者） */
 function besshiSampleTerms_(n, timing){
   const lic = ['株式会社サンプルゲームズ','ギルドワークス合同会社','アルヴァ制作委員会','月影書房','有限会社テーブルトーク企画'];

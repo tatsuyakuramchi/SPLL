@@ -66,10 +66,29 @@ function createAgreementFromSigned_(d, actor){
       duplicate_of: duplicateOf, review_reason: sanitizeCell_(reviewReason)
     };
     appendRow_(ssOps_(), 'Agreements', row);
+    // 有効な契約には専用ページのリンクを送る（確認待ちは確認が済んでから：activateReviewedAgreement_）
+    if(row.status === 'ACTIVE' && row.contact_email) enqueueMyPageLink_(no, '締結');
     logEvent_('agreement', no, actor || 'system', { status: '' },
       { status: row.status, cloudsign_document_id: docId, intake_ref: row.intake_ref, template_version: row.template_version, review_reason: reviewReason });
     return { agreement_no: no, created: true, status: row.status, review_reason: reviewReason, duplicate_of: duplicateOf };
   });
+}
+
+/**
+ * 専用ページのリンクの送付を予約する（送信は GAS② の定期実行 processLinkRequests_）。
+ * 締結（有効になったとき）・確認待ちの解除・事務局からの再送で使う。照合なしで登録メールへ送る。
+ */
+function enqueueMyPageLink_(no, why){
+  const a = agreementByNo_(no);
+  if(!a) throw new Error('DATA_NOT_FOUND: 利用許諾契約がありません: ' + no);
+  if(a.status !== 'ACTIVE') throw new Error('STATE_ERROR: 有効な利用許諾契約ではありません（status=' + a.status + '）');
+  const pending = readRows_(ssOps_(), 'Link_Requests').some(function(r){
+    return r.client_key === 'system' && r.agreement_no_input === a.agreement_no && r.status === 'RECEIVED'; });
+  if(pending) return { queued: false, reason: '送付待ちがあります' };
+  appendRow_(ssOps_(), 'Link_Requests', { request_id: 'LR-' + Utilities.getUuid(), agreement_no_input: a.agreement_no,
+    email_hash: '', client_key: 'system', status: 'RECEIVED', result: sanitizeCell_(String(why || '').slice(0, 100)),
+    received_at: new Date().toISOString(), processed_at: '' });
+  return { queued: true };
 }
 
 /** 有効な利用許諾契約か（専用ページ・別紙の作成で使う） */

@@ -63,7 +63,28 @@ function activateReviewedAgreement_(no, note, actorEmail){
     if(a.status !== 'REVIEW') throw new Error('STATE_ERROR: 確認待ちの利用許諾契約ではありません（status=' + a.status + '）');
     updateRow_(ssOps_(), 'Agreements', 'agreement_no', a.agreement_no, { status: 'ACTIVE', updated_at: new Date().toISOString() });
     logEvent_('agreement', a.agreement_no, actorEmail || 'system', { status: 'REVIEW' }, { status: 'ACTIVE', note: why });
+    if(a.contact_email) enqueueMyPageLink_(a.agreement_no, '確認済み');
     return true;
   });
 }
 
+
+// ---- 管理画面から（案件ボード・利用許諾契約の画面） ----
+/** 専用ページのリンクを登録メールへ送り直す（古いリンクは失効。送信は GAS② の定期実行） */
+function admin_resendMyPageLink(no){
+  const actor = requireRole_(['OPERATIONS','LEGAL_ADMIN']);
+  const r = enqueueMyPageLink_(no, '事務局から再送');
+  logEvent_('agreement', String(no), actor.email, null, { my_page_link_requested: r.queued });
+  return r;
+}
+/**
+ * 別紙（前払いは請求書つき）のプレビュー。承認の前に、送る内容をそのまま確かめる。
+ * 請求書番号は送信時に採番するので、ここでは「（送信時に採番）」と出す。台帳は書き換えない。
+ */
+function admin_previewBesshi(licenseId){
+  requireRole_(['OPERATIONS','LEGAL_ADMIN','REVIEWER']);
+  const t = besshiTermsFor_(licenseId, { assignInvoice: false });
+  if(t.payment_timing === 'PREPAID' && !t.invoice_no) t.invoice_no = '（送信時に採番）';
+  return { html: besshiHtml_(t), besshi_hash: besshiHash_(t), payment_timing: t.payment_timing,
+    invoice_ready: t.payment_timing !== 'PREPAID' || invoiceConfigReady_(), work_count: t.works.length };
+}

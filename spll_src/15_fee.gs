@@ -36,9 +36,9 @@ function api_getUsageOptions(){
  *  請求も料率も、二次創作物1つにつき1つ。対象原作の数では増えない（利用許諾契約書 第6条第1項）。受け取った額は原作の数で均等に分配する。
  *  PER_WORK（原作数比例）は廃止。旧データに残っていても定額として扱う。
  */
-function computeFeeTerms_(usageCategory, workCount){
+function computeFeeTerms_(usageCategory, workCount, ruleOverride){
   const n = Math.max(1, parseInt(workCount || 1, 10) || 1);
-  const r = feeRuleFor_(usageCategory);
+  const r = ruleOverride || feeRuleFor_(usageCategory);   // ruleOverride … 料金表の版に固定した行（別紙の作成・照合）
   if(!r){
     return { usage_category:usageCategory||'', fee_model:'', rate:null, amount:null,
       fee_amount_or_rate:'（利用目的が未設定です）', licensed_uses:'', payment_due:'', reporting_requirement:'',

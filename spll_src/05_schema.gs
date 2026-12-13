@@ -70,7 +70,7 @@ const SCHEMA_OPS = {
   X_Posts:              ['x_post_id','work_id','tweet_id','text','posted_by','posted_at'],
   // ---- SPLLライセンス台帳（分断・簡素化計画 SPLL-SYS-RP-001 §6）----
   // 主台帳：1案件（SPLL番号）1行。申込〜契約〜審査〜認証を1つの状態遷移として扱う
-  License_Cases:        ['license_id','application_ref','party_type','party_display_name','contact_email','usage_category','case_status','contract_status','cloudsign_document_id','signed_at','signed_pdf_file_id','signed_pdf_hash','review_status','certification_status','finance_handoff_status','created_at','updated_at','agreement_no','besshi_document_id','besshi_pdf_file_id','besshi_hash','besshi_sent_at','besshi_agreed_at','payment_timing','payment_status','payment_due','paid_at','creation_title','license_effective_at','fee_schedule_version'],
+  License_Cases:        ['license_id','application_ref','party_type','party_display_name','contact_email','usage_category','case_status','contract_status','cloudsign_document_id','signed_at','signed_pdf_file_id','signed_pdf_hash','review_status','certification_status','finance_handoff_status','created_at','updated_at','agreement_no','besshi_document_id','besshi_pdf_file_id','besshi_hash','besshi_sent_at','besshi_agreed_at','payment_timing','payment_status','payment_due','paid_at','creation_title','license_effective_at','fee_schedule_version','invoice_no'],
   // 対象原作（1:N）：契約条件は申込時点でスナップショット（費用＝契約形態×原作構造で自動確定）
   License_Works:        ['license_work_id','license_id','work_id','work_name_snapshot','credit_snapshot','fee_model_snapshot','fee_value_snapshot','reporting_requirement_snapshot','active','partner_id_snapshot','partner_name_snapshot','rights_shares_snapshot'],
   // 契約書履歴（1:N）：原本は締結済PDF＋ハッシュ（台帳に契約全文を再現しない）
@@ -263,7 +263,7 @@ function setup_seedSamples_(){
 }
 
 // ---- スキーマ移行（修正設計書v2 V2-003）----
-const SCHEMA_VERSION = 17;  // v17: 承認の申請（Approval_Requests）。v16: v16: 原作の共同権利（Works_Master.rights_shares）と分配の取消、利用許諾契約の確認待ち（Agreements.duplicate_of・review_reason）、料金表の版（Fee_Schedule_Versions）、許諾の効力発生日（License_Cases.license_effective_at）。v15: v15: 利用許諾料の分配（Distributions、License_Works の権利者スナップショット）。v14: v14: 二次創作物の名称（License_Cases・Apply_Queue の creation_title）、専用ページのリンクの再送（Link_Requests）。v13: v13: 利用許諾契約 v5.0（Agreements・Apply_Queue・Payments・Payment_Imports・Partner_List_Versions、License_Cases の別紙・支払い列、Fee_Schedule.payment_timing、Access_Tokens.agreement_no）。v12: v12: Badge_Jobs.cert_id（バッジは認証からだけ作る）。v11: 業務テーブルへ license_id（RP-002：SPLL番号を主キーへ）。v10: 申込の契約書経路（template_route）。v9: 案内メールの自動送信（通知の送信状態）。v8: 連絡先メール。v7: 大容量提出
+const SCHEMA_VERSION = 18;  // v18: 前払いの請求書番号（License_Cases.invoice_no）。v17: 承認の申請（Approval_Requests）。v16: v16: 原作の共同権利（Works_Master.rights_shares）と分配の取消、利用許諾契約の確認待ち（Agreements.duplicate_of・review_reason）、料金表の版（Fee_Schedule_Versions）、許諾の効力発生日（License_Cases.license_effective_at）。v15: v15: 利用許諾料の分配（Distributions、License_Works の権利者スナップショット）。v14: v14: 二次創作物の名称（License_Cases・Apply_Queue の creation_title）、専用ページのリンクの再送（Link_Requests）。v13: v13: 利用許諾契約 v5.0（Agreements・Apply_Queue・Payments・Payment_Imports・Partner_List_Versions、License_Cases の別紙・支払い列、Fee_Schedule.payment_timing、Access_Tokens.agreement_no）。v12: v12: Badge_Jobs.cert_id（バッジは認証からだけ作る）。v11: 業務テーブルへ license_id（RP-002：SPLL番号を主キーへ）。v10: 申込の契約書経路（template_route）。v9: 案内メールの自動送信（通知の送信状態）。v8: 連絡先メール。v7: 大容量提出
 
 /**
  * 既存スプレッドシートへ不足シート・不足列を追加する（既存列の削除・並び替えはしない）。

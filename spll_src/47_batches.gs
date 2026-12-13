@@ -26,6 +26,9 @@ function trigger_every5min(){                     // Webhook再処理＋AI審査
   batchRun_('runAiReviews', batch_runAiReviews_);
   batchRun_('retryBadgeJobs', retryBadgeJobs_);
   batchRun_('sendGuideEmails', batch_sendGuideEmails_);   // 締結後の案内メール自動送信（失敗は再試行→人手へ）
+  batchRun_('processLinkRequests', processLinkRequests_); // 専用ページのリンクの送付・再送（45_mypage）
+  batchRun_('processApplyQueue', processApplyQueue_);     // 専用ページの申込 → SPLL番号・条件の確定 → 承認待ち
+  batchRun_('processBesshiSend', processBesshiSend_);     // 承認済みの別紙を作成して CloudSign で送る
 }
 function trigger_daily(){                         // 期限処理・SLA・データ削除
   batchRun_('expireAccessTokens', expireAccessTokens_);
@@ -33,6 +36,7 @@ function trigger_daily(){                         // 期限処理・SLA・デー
   batchRun_('closeStaleSubmissionFolders', closeStaleSubmissionFolders_);   // 未確定の投入フォルダを共有解除
   batchRun_('notifyCloudSignSendStale', notifyCloudSignSendStale_);   // 送信停滞の検知（§10.4）
   batchRun_('auditLicenseConsistency', auditLicenseConsistency_);     // 台帳と実体の整合監査（RP-002 §23 Step8）
+  batchRun_('expireBesshi', expireBesshi_);                           // 別紙の同意期限・前払いの入金期限（3か月）
   batchRun_('purgeExpiredData', purgeExpiredData_);
 }
 
