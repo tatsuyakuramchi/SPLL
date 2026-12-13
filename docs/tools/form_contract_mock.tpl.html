@@ -64,6 +64,8 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
 .key{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--uisub);margin-bottom:6px}
 .sw{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:4px}
 .warn{color:var(--warn)}
+.fdi{border:1.5px dashed var(--field);background:var(--fieldbg);color:var(--field);padding:0 6px;font-weight:600}
+.filled .fdi{border-style:solid;color:var(--ink)}
 </style>
 
 <header class="top">
@@ -80,7 +82,7 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
 <main class="wrap">
   <div class="sheets" id="sheets">
     <section class="sheet" aria-label="第1ページ">
-      <div class="hdr"><span>文書番号 SPLL-LIC-001／版 v5.1（FORM版・案）</span><span>受付番号 <span class="fdi" data-k="intake_ref" data-ex="F-20261213-0042">［受付番号］</span></span></div>
+      <div class="hdr"><span>文書番号 SPLL-LIC-001／版 v5.1（FORM版・案）</span><span>契約番号 <b class="fdi" data-k="agreement_no" data-ex="C-202612-0004">［契約番号］</b></span></div>
       <h2>SPLL利用許諾契約書</h2>
       <p class="lead">SPLL事業TRPG事務局代表法人株式会社アークライト（以下「事務局」といいます。）は、SPLLパートナーシップ契約に基づきSPLL制度に参加する各パートナー（以下、個別に又は総称して「ライセンサー」といいます。）を代表して、下記の利用者（以下「利用者」といいます。）との間で、SPLL制度を利用した二次創作活動に関する利用許諾契約（以下「本契約」といいます。）を締結します。各ライセンサーは、本契約の当事者となります。</p>
 
@@ -106,7 +108,7 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
       <table class="t">
         <caption>基本条件（本契約の要約。条項と異なるときは条項による）</caption>
         <tr><th>契約の構成</th><td>本契約書＋作品ごとの別紙（許諾作品通知書）。別紙は事務局の承認後に送り、同意で本契約に追加（第1条・第3条）</td></tr>
-        <tr><th>契約番号</th><td>本契約の成立後に事務局が付番し、登録メールへ通知（第2条第4項）</td></tr>
+        <tr><th>契約番号</th><td>本書上部に記載。申込フォームを開くときに事務局が付番する（第2条第4項）</td></tr>
         <tr><th>許諾</th><td>非独占・譲渡不可。対象原作ごとにその権利者であるライセンサーが許諾（第4条）</td></tr>
         <tr><th>利用許諾料</th><td>二次創作物1つにつき料金表の額。前払い／後払い／相殺は利用区分で決まる（第6条）</td></tr>
         <tr><th>期間</th><td>成立日から1年・自動更新。定額の別紙は期間の定めなし（第12条）</td></tr>
@@ -141,13 +143,13 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
         <li>事務局側は文字を固定。押印欄は置かない</li>
         <li>当事者欄は事務局と利用者を横並びにし、署名の文言は置かない。代わりに当事者欄の下に「電子契約で締結し、記名押印に代える。同意した日を締結日とし、合意締結証明書に記録する」旨の一文を置く</li>
         <li>末尾には署名欄を置かず、末文で第1ページの当事者欄を指す</li>
-        <li>受付番号は formrun の初期値で引き継ぐ隠し欄。Webhook で台帳と照合する</li>
+        <li>契約番号は申込フォームを開くときに付番し、隠し欄の初期値で引き継いで本書上部に印字する。推測できない受付番号と組にして予約し、締結の通知で組を照合する（合わなければ新しい番号で事務局の確認待ち）。締結されなかった番号は欠番</li>
       </ul>
     </div>
     <div class="card">
       <h3>v5.0 からの変更</h3>
       <ul>
-        <li>契約番号の差込欄をやめ、成立後に付番して通知（フォームの時点では番号がないため）</li>
+        <li>契約番号を締結書類に印字（申込フォームを開くときに付番。欠番は出る）</li>
         <li>フリガナと成年確認のチェックを追加（第5条第1項の確認）</li>
         <li>条文は v5.0 のまま。末文だけ当事者欄を指すように変えた</li>
         <li class="warn">画集の契約書（ARC-LIC-2026-9007様式）の本文が届き次第、条文の構成と書きぶりを合わせる</li>
@@ -158,10 +160,11 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
 
 <script>
 {
-  const labels = {party_name:'氏名',party_kana:'フリガナ',circle_name:'屋号・サークル名',party_address:'住所',email:'メールアドレス（クラウドサインの送信先）',intake_ref:'受付番号（隠し欄・初期値で引継ぎ）'};
+  const labels = {party_name:'氏名',party_kana:'フリガナ',circle_name:'屋号・サークル名',party_address:'住所',email:'メールアドレス（クラウドサインの送信先）',intake_ref:'受付番号（隠し欄・初期値で引継ぎ）',agreement_no:'契約番号（隠し欄・初期値で引継ぎ・本書に印字）'};
   const fds = [...document.querySelectorAll('.fd')];
   const rows = fds.map(e => `<tr><td>${labels[e.dataset.k]}</td><td><code>${e.dataset.k}</code></td><td>${e.dataset.opt ? '任意' : '必須'}</td></tr>`);
   rows.push(`<tr><td>成年・内容確認</td><td><code>adult_check</code></td><td>必須</td></tr>`);
+  rows.push(`<tr><td>${labels.agreement_no}</td><td><code>agreement_no</code></td><td>必須</td></tr>`);
   rows.push(`<tr><td>${labels.intake_ref}</td><td><code>intake_ref</code></td><td>必須</td></tr>`);
   document.getElementById('fields').innerHTML = rows.join('');
   const ref = document.querySelector('.fdi');
@@ -170,7 +173,7 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
     document.getElementById('vField').setAttribute('aria-pressed', String(!fill));
     document.getElementById('vFill').setAttribute('aria-pressed', String(fill));
     fds.forEach(e => { e.innerHTML = fill ? e.dataset.ex : `<b>${labels[e.dataset.k].replace(/（.*）/,'')}</b><code>${e.dataset.k}</code>`; });
-    ref.textContent = fill ? ref.dataset.ex : '［受付番号］';
+    ref.textContent = fill ? ref.dataset.ex : '［契約番号］';
   };
   const sheets = document.getElementById('sheets');
   const fit = () => { const z = Math.min(1, sheets.parentElement.clientWidth / 794); sheets.style.zoom = z; };

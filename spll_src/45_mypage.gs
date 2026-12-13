@@ -204,6 +204,18 @@ function web_getSubmitLinkFromMyPage(token, licenseId){
 }
 
 // ============================================================
+// 契約番号の予約（入口「はじめての方」→ Lambda → ここ。番号は締結書類に印字される）
+// ============================================================
+function intakeDailyLimit_(){ return num_(getConfig_('INTAKE_DAILY_LIMIT', '300')) || 300; }
+function web_reserveAgreementNo(clientKey){
+  const client = hash_('client|' + String(clientKey || ''));
+  if(!rateLimit_('intakeClient:' + client, 5, 3600)) throw new Error('短い時間に何度も申込が始められました。1時間ほどたってからお試しください。');
+  if(!rateLimit_('intakeDay:' + Utilities.formatDate(new Date(), 'JST', 'yyyyMMdd'), intakeDailyLimit_(), 86400))
+    throw new Error('本日の受付は上限に達しました。明日以降にお試しください。');
+  return reserveAgreementNo_(clientKey);
+}
+
+// ============================================================
 // リンクの再送（入口「すでに契約している方」・P3-6）
 // ============================================================
 /**

@@ -14,6 +14,24 @@ const AGREEMENT_STATUSES = ['ACTIVE','REVIEW','TERMINATED'];
 /** 契約番号の接頭辞（C-YYYYMM-####） */
 const AGREEMENT_NO_PREFIX = 'C';
 
+/**
+ * 契約番号の予約（申込フォームを開くとき）。番号と受付番号（推測できない乱数）の組を返す。
+ * 入口（Lambda）が formrun の URL の隠し欄 agreement_no・intake_ref に入れ、締結書類に契約番号が印字される。
+ * 締結しなかった番号は使われずに残る（欠番）。締結時は createAgreementFromSigned_ が組を照合する。
+ */
+function reserveAgreementNo_(clientKey){
+  return withLicenseLock_(function(){
+    const no = newIdUnlocked_(AGREEMENT_NO_PREFIX);
+    const intake = 'IN-' + randCode_(16);
+    appendRow_(ssOps_(), 'Agreement_Numbers', { agreement_no: no, intake_ref: intake, status: 'RESERVED',
+      client_key: clientKey ? hash_('client|' + String(clientKey)) : '', reserved_at: new Date().toISOString(), used_at: '', cloudsign_document_id: '' });
+    return { agreement_no: no, intake_ref: intake };
+  });
+}
+function agreementReservation_(no){
+  return readRows_(ssOps_(), 'Agreement_Numbers').find(function(r){ return r.agreement_no === String(no || '').trim().toUpperCase(); }) || null;
+}
+
 function agreementByNo_(no){
   return readRows_(ssOps_(),'Agreements').find(function(a){ return a.agreement_no === String(no || ''); }) || null;
 }
@@ -28,10 +46,11 @@ function agreementCases_(no){
 
 /**
  * 締結済みの CloudSign 書類から利用許諾契約を作る。同じ書類からは1つだけ作る（冪等）。
- *   d … { cloudsign_document_id（必須）, party_display_name, contact_email, intake_ref, template_version,
+ *   d … { cloudsign_document_id（必須）, agreement_no（締結書類に印字された契約番号）, party_display_name, contact_email, intake_ref, template_version,
  *         signed_at, signed_pdf_file_id, signed_pdf_hash, partner_list_version }
  * 戻り値：{ agreement_no, created, status, review_reason, duplicate_of }（created=false は既存を返した）
- * 同じメールアドレスの有効な契約がある・受付番号が別の契約で使用済み のときは REVIEW で作る（締結自体は成立しているため記録は残す）。
+ * 契約番号が予約の記録（受付番号との組）と合わない・使用済み・印字なし のときは新しい番号を振って REVIEW。
+ * 同じメールアドレスの有効な契約がある・受付番号が別の契約で使用済み のときも REVIEW で作る（締結自体は成立しているため記録は残す）。
  * 書類の真正性（CloudSign API での取り直し）と受付番号の検証は呼び出し側（締結処理）が済ませておく。
  */
 function createAgreementFromSigned_(d, actor){
@@ -46,10 +65,19 @@ function createAgreementFromSigned_(d, actor){
     const all = readRows_(ssOps_(), 'Agreements');
     const sameMail = email ? all.find(function(a){ return a.status === 'ACTIVE' && String(a.contact_email).toLowerCase() === email.toLowerCase(); }) : null;
     const sameIntake = intake ? all.find(function(a){ return a.intake_ref === intake; }) : null;
-    const reviewReason = sameIntake ? '受付番号が別の契約で使用済み（' + sameIntake.agreement_no + '）'
-      : (sameMail ? '同じメールアドレスの有効な契約がある（' + sameMail.agreement_no + '）' : '');
+    // 締結書類に印字された契約番号（予約済み・受付番号と組・未使用）をそのまま使う。合わなければ新しい番号で確認待ち
+    const printed = String(d.agreement_no || '').trim().toUpperCase();
+    const rsv = printed ? agreementReservation_(printed) : null;
+    let numberReason = '';
+    if(!printed) numberReason = '締結書類に契約番号がない';
+    else if(!rsv || rsv.intake_ref !== intake) numberReason = '締結書類の契約番号（' + printed + '）が発番の記録と一致しない';
+    else if(rsv.status !== 'RESERVED' || all.some(function(a){ return a.agreement_no === printed; })) numberReason = '締結書類の契約番号（' + printed + '）は別の締結で使用済み';
+    const reviewReason = numberReason ||
+      (sameIntake ? '受付番号が別の契約で使用済み（' + sameIntake.agreement_no + '）'
+      : (sameMail ? '同じメールアドレスの有効な契約がある（' + sameMail.agreement_no + '）' : ''));
     const duplicateOf = (sameIntake || sameMail) ? (sameIntake || sameMail).agreement_no : '';
-    const no = newIdUnlocked_(AGREEMENT_NO_PREFIX);   // withLicenseLock_ の中なのでロックを取り直さない
+    const no = numberReason ? newIdUnlocked_(AGREEMENT_NO_PREFIX) : printed;   // withLicenseLock_ の中なのでロックを取り直さない
+    if(!numberReason) updateRow_(ssOps_(), 'Agreement_Numbers', 'agreement_no', printed, { status: 'USED', used_at: new Date().toISOString(), cloudsign_document_id: docId });
     const now = new Date().toISOString();
     const row = {
       agreement_no: no, status: reviewReason ? 'REVIEW' : 'ACTIVE',

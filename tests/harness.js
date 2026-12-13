@@ -2199,7 +2199,7 @@ const gv=n=>vm.runInContext(n,sandbox);   // GAS の const はサンドボック
 ['Agreements','Apply_Queue','Payment_Imports','Payments','Partner_List_Versions'].forEach(function(n){ ok(!!G.sheet_(OPS,n),'v13 の表がある: '+n); });
 const lcHead=G.sheet_(OPS,'License_Cases').getRange(1,1,1,G.sheet_(OPS,'License_Cases').getLastColumn()).getValues()[0];
 ['agreement_no','besshi_document_id','besshi_hash','payment_timing','payment_status','payment_due','paid_at','creation_title'].forEach(function(c){ ok(lcHead.indexOf(c)>=0,'License_Cases に列がある: '+c); });
-ok(gv('SCHEMA_VERSION')===18,'SCHEMA_VERSION は 18');
+ok(gv('SCHEMA_VERSION')===19,'SCHEMA_VERSION は 19');
 ok(!!G.sheet_(OPS,'Distributions'),'v15 の表がある: Distributions');
 ok(!!G.sheet_(OPS,'Link_Requests'),'v14 の表がある: Link_Requests');
 G.migrateSchema_();
@@ -2263,8 +2263,11 @@ G.transitionLicenseCase_(cx.license_id,'APPLICATION_CANCELLED',{actor:'test'});
 ok(rows(OPS,'License_Cases').find(k=>k.license_id===cx.license_id).case_status==='CANCELLED','入金待ちは取消できる');
 
 // 405. 利用許諾契約：CloudSign の書類1つから1つだけ作る。契約番号は C-YYYYMM-####
-const ag1=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-AG-1', party_display_name:'山田 太郎', contact_email:' Creator@Example.com ', intake_ref:'IN-abc', template_version:'SPLL-LIC-001 v5.0' },'cloudsign');
-ok(ag1.created&&/^C-\d{6}-\d{4}$/.test(ag1.agreement_no),'契約番号を発行: '+ag1.agreement_no);
+const rsv=()=>G.reserveAgreementNo_('test-client');   // 申込フォームを開くときの契約番号の予約
+const r1=rsv();
+const ag1=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-AG-1', party_display_name:'山田 太郎', contact_email:' Creator@Example.com ', agreement_no:r1.agreement_no, intake_ref:r1.intake_ref, template_version:'SPLL-LIC-001 v5.0' },'cloudsign');
+ok(ag1.created&&/^C-\d{6}-\d{4}$/.test(ag1.agreement_no)&&ag1.agreement_no===r1.agreement_no,'締結書類に印字された（予約した）契約番号をそのまま使う: '+ag1.agreement_no);
+ok(rows(OPS,'Agreement_Numbers').find(r=>r.agreement_no===r1.agreement_no).status==='USED','予約は使用済みになる');
 const ag1row=G.agreementByNo_(ag1.agreement_no);
 ok(ag1row.status==='ACTIVE'&&ag1row.contact_email==='Creator@Example.com'&&ag1row.cloudsign_document_id==='CSDOC-AG-1','締結書類から作り、メールは前後の空白を除いて保存（既存の normalizeEmail_ と同じ扱い）');
 const ag1again=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-AG-1', party_display_name:'別名' },'cloudsign');
@@ -2423,11 +2426,12 @@ let rvNoReason=false; try{ G.reverseDistribution_('EBOOK-2026Q4-1',''); }catch(e
 ok(rvNoReason,'理由の無い取消はしない');
 
 // 432. 同じメールアドレスの有効な契約がある・受付番号の使い回し → 確認待ち（REVIEW）。確認後に有効化
-const agDup=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-AG-DUP', party_display_name:'山田 太郎', contact_email:'Creator@Example.com', intake_ref:'IN-new' },'cloudsign');
+const rDup=rsv();
+const agDup=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-AG-DUP', party_display_name:'山田 太郎', contact_email:'Creator@Example.com', agreement_no:rDup.agreement_no, intake_ref:rDup.intake_ref },'cloudsign');
 ok(agDup.created&&agDup.status==='REVIEW'&&/同じメールアドレス/.test(agDup.review_reason)&&agDup.duplicate_of===ag1.agreement_no,'同じメールアドレスの有効な契約があれば確認待ち: '+agDup.review_reason);
 ok(!G.agreementActive_(agDup.agreement_no),'確認待ちの間は有効ではない（専用ページのリンクを送らない）');
-const agReuse=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-AG-REUSE', contact_email:'other@example.com', intake_ref:'IN-abc' },'cloudsign');
-ok(agReuse.status==='REVIEW'&&/受付番号/.test(agReuse.review_reason),'受付番号が別の契約で使用済みなら確認待ち');
+const agReuse=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-AG-REUSE', contact_email:'other@example.com', agreement_no:r1.agreement_no, intake_ref:r1.intake_ref },'cloudsign');
+ok(agReuse.status==='REVIEW'&&/使用済み/.test(agReuse.review_reason)&&agReuse.agreement_no!==r1.agreement_no,'使用済みの契約番号・受付番号の締結は、新しい番号で確認待ち');
 G.activateReviewedAgreement_(agReuse.agreement_no,'本人確認済み・別人の受付番号の取り違え','legal@example.com');
 ok(G.agreementActive_(agReuse.agreement_no),'事務局が確認したら有効にできる');
 
@@ -2549,7 +2553,8 @@ const mpMailCount=()=>_sentMail.length;
 const mpLastMail=()=>_sentMail[_sentMail.length-1];
 const mpTokenOf=m=>{ const mm=String(m.body).match(/#t=([^\s]+)/); return mm?decodeURIComponent(mm[1]):''; };
 // 447. 締結（有効）で専用ページのリンクを予約 → 定期実行で登録メールへ送る。送り直すと古いリンクは使えない
-const mpAg=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-MP-1', party_display_name:'鈴木 花子', contact_email:'Hanako@Example.com', intake_ref:'IN-mp1' },'cloudsign');
+const rMp=rsv();
+const mpAg=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-MP-1', party_display_name:'鈴木 花子', contact_email:'Hanako@Example.com', agreement_no:rMp.agreement_no, intake_ref:rMp.intake_ref },'cloudsign');
 ok(rows(OPS,'Link_Requests').some(r=>r.agreement_no_input===mpAg.agreement_no&&r.client_key==='system'&&r.status==='RECEIVED'),'締結で専用ページのリンクの送付を予約');
 let mc=mpMailCount();
 G.processLinkRequests_();
@@ -2568,7 +2573,8 @@ G.processLinkRequests_();
 const mpTok=mpTokenOf(mpLastMail());
 let mpOld=false; try{ G.web_getMyPage(mpTok1); }catch(e){ mpOld=/無効/.test(String(e.message)); }
 ok(mpOld&&G.web_getMyPage(mpTok).agreement_no===mpAg.agreement_no,'送り直すと古いリンクは無効、新しいリンクで開ける');
-const mpRev=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-MP-REV', party_display_name:'鈴木 花子', contact_email:'hanako@example.com' },'cloudsign');
+const rRev=rsv();
+const mpRev=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-MP-REV', party_display_name:'鈴木 花子', contact_email:'hanako@example.com', agreement_no:rRev.agreement_no, intake_ref:rRev.intake_ref },'cloudsign');
 ok(mpRev.status==='REVIEW'&&!rows(OPS,'Link_Requests').some(r=>r.agreement_no_input===mpRev.agreement_no),'確認待ちの契約にはリンクを送らない');
 
 // 448. 入口の「すでに契約している方」：常に同じ応答。一致したときだけ送る。回数制限
@@ -2734,6 +2740,22 @@ G.web_requestMyPageLink(mpAg.agreement_no,'hanako@example.com','ip-9');
 G.processLinkRequests_();
 ok(mpMailCount()===mc+1&&/終了しています/.test(mpLastMail().body),'終了した契約にリンクを求められたら終了の案内だけ送る');
 ['INVOICE_REG_NUMBER','INVOICE_ISSUER_ADDRESS','INVOICE_BANK_ACCOUNT'].forEach(k=>delete scriptProps[k]);
+
+
+// 456. 契約番号は申込フォームを開くときに予約し、締結書類に印字する。合わない締結は新しい番号で確認待ち
+const wr=G.web_reserveAgreementNo('ip-intake-1');
+ok(/^C-\d{6}-\d{4}$/.test(wr.agreement_no)&&/^IN-[A-Z0-9]{16}$/.test(wr.intake_ref),'予約：契約番号と受付番号（乱数）の組: '+wr.agreement_no);
+const wrRow=rows(OPS,'Agreement_Numbers').find(r=>r.agreement_no===wr.agreement_no);
+ok(wrRow.status==='RESERVED'&&wrRow.client_key&&wrRow.client_key.indexOf('ip-')<0,'予約は RESERVED、接続元はハッシュ');
+for(let i=0;i<5;i++) G.web_reserveAgreementNo('ip-intake-2');
+let wrLim=false; try{ G.web_reserveAgreementNo('ip-intake-2'); }catch(e){ wrLim=/1時間/.test(String(e.message)); }
+ok(wrLim,'同じ接続元からの予約は1時間5回まで');
+const ngNone=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-NO-NUM', party_display_name:'番号なし', contact_email:'none@example.com', intake_ref:'IN-OTHER' },'cloudsign');
+ok(ngNone.status==='REVIEW'&&/契約番号がない/.test(ngNone.review_reason),'契約番号の印字が無い締結は確認待ち');
+const ngBad=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-BAD-NUM', party_display_name:'不一致', contact_email:'bad@example.com', agreement_no:wr.agreement_no, intake_ref:'IN-WRONG' },'cloudsign');
+ok(ngBad.status==='REVIEW'&&/一致しない/.test(ngBad.review_reason)&&ngBad.agreement_no!==wr.agreement_no&&rows(OPS,'Agreement_Numbers').find(r=>r.agreement_no===wr.agreement_no).status==='RESERVED','受付番号と組にならない契約番号は使わない（予約はそのまま）');
+const okW=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-OK-NUM', party_display_name:'正常', contact_email:'w@example.com', agreement_no:' '+wr.agreement_no.toLowerCase()+' ', intake_ref:wr.intake_ref },'cloudsign');
+ok(okW.status==='ACTIVE'&&okW.agreement_no===wr.agreement_no,'印字の前後の空白・大小文字は区別しない');
 
 console.log('\nSTAGE2 RESULT: '+pass+' passed, '+fail+' failed');
 process.exit(fail?1:0);

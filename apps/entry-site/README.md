@@ -20,7 +20,7 @@
 
 | API | 受け取る | 返す | 処理 |
 |---|---|---|---|
-| `POST /api/intake` | `{consents:[...]}` | `200 {redirect_url}`／`429` | 受付番号（推測できない乱数）を発行し、formrun の URL に hidden 項目 `intake_ref` を付けて返す。GAS は呼ばない。`redirect_url` のオリジンは `config.js` の `FORM_ORIGINS` と一致させる（違うと画面は移動しない） |
+| `POST /api/intake` | `{consents:[...]}` | `200 {redirect_url}`／`429` | GAS② の `web_reserveAgreementNo(client_key)` を呼び、契約番号と受付番号（推測できない乱数）の組を予約する。formrun の URL に hidden 項目 `agreement_no`・`intake_ref` を付けて返す（契約番号は締結書類に印字される）。`redirect_url` のオリジンは `config.js` の `FORM_ORIGINS` と一致させる（違うと画面は移動しない）。回数制限は同じ接続元で1時間5回、全体で1日 `INTAKE_DAILY_LIMIT`（既定300） |
 | `POST /api/my` | `{action:'get', token}`／`{action:'apply', token, data:{creation_title, usage_category, work_ids, request_id}}`／`{action:'submit_link', token, license_id}` | GAS の `{ok, result}` または `{ok:false, error}` をそのまま返す（200） | GAS② の RPC（`?rpc=1`、共有鍵 `PUBLIC_WEB_KEY`）へ中継：`web_getMyPage`／`web_applyWorks`／`web_getSubmitLinkFromMyPage`。`action` はこの3つだけ通す。回数制限（同じ接続元で1分30回） |
 | `GET /api/works` | なし | `{ok, result:[{id,name,pub,cat,credit,media}]}` | `web_listPublishedWorks` を中継し、10分キャッシュする（公開中の原作だけ。内部の項目は返らない） |
 | `POST /api/link-request` | `{agreement_no, email}` | 常に `202`（回数超過だけ `429`） | 一致の有無は返さない。GAS の `web_requestMyPageLink(agreement_no, email, client_key)` へ中継し（`client_key` は接続元IP。GAS 側でハッシュにする）、`Link_Requests` に記録するだけ。回数制限は同じ契約番号・接続元で1時間3回 |
