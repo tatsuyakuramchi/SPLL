@@ -51,7 +51,7 @@ const samples = {
     license_term: '本別紙が本契約に追加された日から、本契約の有効期間中（売上連動）',
     fee_amount_or_rate: '販売額（税抜）の10%（1原作でも複数原作でも同率）', fee_schedule_version: '2026-12-01.1', fee_amount_incl_tax: null,
     invoice_no: '', payment_timing: 'OFFSET',
-    payment_due: '電子書籍配信会社からの入金と相殺し、残額をお支払いします（精算書でお知らせします）',
+    payment_due: '利用許諾料は、電子書籍配信事業者が利用者に支払う販売代金から差し引いて事務局へ支払い、残額は電子書籍配信事業者から利用者へ送金されます（利用者から事務局へのお支払いはありません）',
     reporting_terms: '配信会社の販売報告によるため、利用者からの報告は不要',
     works: [{ work_id: 'W05', work_title: '月影の神話TRPG', licensor_name: '月影書房', credit_text: '©月影書房／「月影の神話TRPG」' }]
   })

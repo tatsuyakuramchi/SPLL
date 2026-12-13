@@ -16,7 +16,7 @@ function feeRuleFor_(usageCategory){
  * 料金表の payment_timing 列が空の行は、売上連動（RATE）なら後払い（利用報告で金額が決まるため）、
  * それ以外は Config DEFAULT_PAYMENT_TIMING（既定 PREPAID）。
  */
-const PAYMENT_TIMINGS = ['PREPAID','POSTPAID','OFFSET'];   // OFFSET＝相殺（電子書籍：配信会社からの入金と相殺して残額を支払う。期限超過の判定はしない）
+const PAYMENT_TIMINGS = ['PREPAID','POSTPAID','OFFSET'];   // OFFSET＝相殺（電子書籍：配信事業者が販売代金から利用許諾料を差し引いて事務局へ支払い、残額を利用者へ送金する。利用者からの支払いは無いので期限超過の判定はしない）
 function paymentTimingOfRule_(r){
   if(!r) return '';
   const v = String(r.payment_timing || '').toUpperCase();

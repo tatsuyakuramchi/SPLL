@@ -156,7 +156,7 @@ const headFoot = (left, right) => ({
 /* ---- サンプル（架空の作品・権利者・利用者） ---- */
 const PARTY = { agreement_no: 'C-2026-00042', party_name: '山田 太郎', circle_name: '星屑工房',
   party_address: '東京都千代田区神田小川町1-2-3 サンプルビル4階', email: 'creator@example.com' };
-/* 3作品＝商品販売（定額・前払い・請求書つき）、25作品＝電子書籍（後払い・配信会社の入金と相殺）。GAS のサンプル条件を使う */
+/* 3作品＝商品販売（定額・前払い・請求書つき）、25作品＝電子書籍（相殺：配信事業者が販売代金から差し引いて事務局へ支払い、残額を利用者へ送金）。GAS のサンプル条件を使う */
 function sampleIndividual(id, n, mode){
   const g = gasBesshi();
   const t = vm.runInContext(`besshiSampleTerms_(${n}, '${mode === 'postpaid' ? 'OFFSET' : 'PREPAID'}')`, g);
