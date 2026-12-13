@@ -214,16 +214,18 @@ function besshiTermsFor_(licenseId, opts){
   }
   const q = readRows_(ssOps_(), 'Apply_Queue').find(function(x){ return x.queue_id === k.application_ref; });
   const defaults = {
-    PREPAID:  { term: '入金を確認した日から、本契約の有効期間中', due: '本別紙が本契約に追加された日から3か月以内（入金の確認で許諾が有効になります）' },
-    POSTPAID: { term: '本別紙が本契約に追加された日から、本契約の有効期間中', due: '料金表に定める精算日（事務局が精算書でお知らせします）' },
-    OFFSET:   { term: '本別紙が本契約に追加された日から、本契約の有効期間中', due: '電子書籍配信会社からの入金と相殺し、残額をお支払いします（精算書でお知らせします）' }
-  }[timing] || { term: '', due: '' };
+    PREPAID:  { due: '本別紙が本契約に追加された日から3か月以内（入金の確認で許諾が有効になります）' },
+    POSTPAID: { due: '料金表に定める精算日（事務局が精算書でお知らせします）' },
+    OFFSET:   { due: '電子書籍配信会社からの入金と相殺し、残額をお支払いします（精算書でお知らせします）' }
+  }[timing] || { due: '' };
   return {
     license_id: k.license_id, agreement_no: k.agreement_no || '',
     party_name: k.party_display_name || a.party_display_name || '', circle_name: '',
     creation_title: k.creation_title || '',
     usage_category: k.usage_category || '',
-    license_term: defaults.term,
+    // 許諾期間：起算は効力の生じた日（前払い＝入金確認日、後払い・相殺＝別紙の追加日）。定額は期間の定めなし、売上連動は本契約の有効期間中（本契約書第12条第2項）
+    license_term: (timing === 'PREPAID' ? '入金を確認した日から' : '本別紙が本契約に追加された日から') +
+      (fee.fee_model === 'RATE' ? '、本契約の有効期間中（売上連動）' : '、期間の定めなし（定額）'),
     territory: getConfig_('LICENSE_TERRITORY', '日本国内'),
     fee_amount_or_rate: fee.fee_amount_or_rate,
     fee_schedule_version: k.fee_schedule_version || currentFeeScheduleVersion_() || '（版なし）',
