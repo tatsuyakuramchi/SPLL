@@ -1,0 +1,176 @@
+<title>専用ページの動線図</title>
+<meta name="claude:search" content="SPLLの専用ページまわりの動線を1枚にした図。利用者、入口サイト（AWS）、GAS、事務局、クラウドサインの5つのレーンに、契約・ログイン・申込・承認・別紙・支払と提出の6段階で、番号つきの手順を並べたスイムレーン図。申込の状態の進み方と、設計で守っていることも載せる。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@700;900&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a process map shown to colleagues
+   IDEA the entry site's own look (board green, mint, signal orange) as a printed swimlane chart
+   PICTURE the swimlane: 5 lanes x 6 phases, numbered steps 1-19, scheduled jobs and unbuilt parts marked
+   COLOUR white ground, ink, board green for headers, mint for the user lane, orange for step numbers
+   TYPE Zen Kaku Gothic New 900 + Noto Sans JP
+   LAYOUT title + key figures across the top, the swimlane full width beneath; phone: the same steps as one list by phase */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111416);--ink:light-dark(#16181d,#e8ebee);--sub:light-dark(#545b66,#a3abb5);--line:light-dark(#d9dee3,#2f363b);--board:light-dark(#0e4d45,#2b7a6e);--mint:light-dark(#e3f2eb,#16332d);--soft:light-dark(#f5f7f8,#171b1e);--card:light-dark(#ffffff,#1b2023);--acc:#e2542c;--warn:light-dark(#8a5a00,#f0c060)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1500px;margin:0 auto}
+h1,h2{font-family:"Zen Kaku Gothic New","Noto Sans JP",sans-serif;font-weight:900;letter-spacing:-.01em;line-height:1.2;margin:0}
+h1{font-size:clamp(28px,3.4vw,42px)}
+h2{font-size:22px;margin-bottom:12px}
+.top{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px 40px;align-items:end}
+.lede{margin:10px 0 0;color:var(--sub);font-size:16px;max-width:60ch}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px}
+.fg{border-top:2px solid var(--board);padding-top:6px}
+.fg b{display:block;font:900 26px/1.1 "Zen Kaku Gothic New",sans-serif;white-space:nowrap}
+.fg span{font-size:13px;color:var(--sub)}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;margin:22px 0 12px;font-size:13px;color:var(--sub)}
+.key i{display:inline-block;width:28px;height:16px;border-radius:5px;vertical-align:-3px;margin-right:6px;border:1.5px solid var(--line);background:var(--card)}
+.key .k-job i{border-style:dashed;border-color:var(--board)}
+.key .k-todo i{border-style:dashed;border-color:var(--warn);background:repeating-linear-gradient(135deg,transparent 0 5px,color-mix(in srgb,var(--warn) 14%,transparent) 5px 7px)}
+.key .k-mail i{background:var(--mint);border-color:var(--mint)}
+.lanes{display:grid;grid-template-columns:118px repeat(6,minmax(0,1fr));border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ph{background:var(--board);color:#fff;padding:10px 12px;font-weight:700;font-size:14px;line-height:1.3;position:relative}
+.ph small{display:block;font-weight:400;opacity:.8;font-size:12.5px}
+.ph:not(.corner)::after{content:"";position:absolute;right:6px;top:50%;width:8px;height:12px;background:rgba(255,255,255,.55);clip-path:polygon(0 0,100% 50%,0 100%);transform:translateY(-50%)}
+.ph:last-child::after{display:none}
+.ln{padding:12px;font-weight:700;font-size:14px;line-height:1.35;border-top:1px solid var(--line);background:var(--soft)}
+.ln small{display:block;font-weight:400;color:var(--sub);font-size:12.5px}
+.cell{border-top:1px solid var(--line);border-left:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:8px}
+.r-user{background:color-mix(in srgb,var(--mint) 55%,var(--bg))}
+.ln.r-user{background:var(--mint)}
+.cd{background:var(--card);border:1.5px solid var(--line);border-radius:9px;padding:8px 10px 9px;font-size:13.5px;line-height:1.5}
+.cd .h{display:flex;gap:7px;align-items:flex-start;font-weight:700;font-size:14px;line-height:1.4}
+.cd .n{flex:none;display:inline-grid;place-items:center;min-width:22px;height:22px;border-radius:11px;background:var(--acc);color:#fff;font-size:12.5px;font-weight:700;padding:0 5px}
+.cd p{margin:4px 0 0;color:var(--sub)}
+.cd code{font-size:12px;overflow-wrap:anywhere;color:var(--ink)}
+.cd.job{border-style:dashed;border-color:var(--board)}
+.cd.mail{background:var(--mint);border-color:var(--mint)}
+.cd.todo{border-style:dashed;border-color:var(--warn);background:repeating-linear-gradient(135deg,var(--card) 0 9px,color-mix(in srgb,var(--warn) 9%,var(--card)) 9px 11px)}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;border-radius:5px;padding:0 6px;margin-top:5px;margin-right:4px;border:1px solid currentColor}
+.tag.t-job{color:var(--board)}
+.tag.t-todo{color:var(--warn)}
+.list{display:none}
+.lower{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px 44px;margin-top:8px}
+.track{display:flex;flex-wrap:wrap;gap:6px 0;align-items:center;margin:0 0 10px;padding:0;list-style:none}
+.track li{font-size:13.5px;font-weight:700;padding:5px 12px;background:var(--soft);border:1px solid var(--line);border-radius:16px;white-space:nowrap}
+.track{gap:8px 4px}
+.track li+li::before{content:"→";color:var(--sub);font-weight:400;margin-right:6px}
+.track li.you{background:var(--mint);border-color:var(--mint)}
+.track li.go{background:var(--board);border-color:var(--board);color:#fff}
+.note{font-size:13.5px;color:var(--sub);margin:4px 0 0}
+ul.rules{margin:0;padding-left:1.2em}
+ul.rules li{margin-bottom:6px}
+ul.rules b{color:var(--ink)}
+.todo-box{margin-top:18px;border:1.5px dashed var(--warn);border-radius:10px;padding:10px 14px;font-size:14px}
+.todo-box b{color:var(--warn)}
+@media(max-width:1100px){.lanes{grid-template-columns:96px repeat(6,minmax(0,1fr))}.cd{font-size:13px}.cd p{display:none}}
+@media(max-width:860px){.lanes{display:none}.list{display:block}.top,.lower{grid-template-columns:minmax(0,1fr)}}
+.list section{margin-bottom:18px}
+.list h3{margin:0 0 8px;font-size:16px;background:var(--board);color:#fff;border-radius:8px;padding:7px 12px}
+.list h3 small{font-weight:400;opacity:.85;margin-left:6px}
+.list .cd{margin-bottom:8px}
+.who{display:inline-block;font-size:11.5px;font-weight:700;color:var(--sub);border:1px solid var(--line);border-radius:5px;padding:0 6px;margin-left:auto;white-space:nowrap}
+.who.r-user{background:var(--mint);border-color:var(--mint);color:var(--ink)}
+</style>
+
+<div class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>専用ページの動線</h1>
+      <p class="lede">契約からログイン、申込、別紙、提出までを1枚に。メールで届くのは契約番号とログインの入口だけ。ログインは「契約番号＋登録メール＋確認コード」で行い、申込は受付だけしてすぐ返し、重い処理は5分ごとの定期実行で進めます。</p>
+    </div>
+    <div class="figs">
+      <div class="fg"><b>6桁</b><span>確認コード（10分・5回まで）</span></div>
+      <div class="fg"><b>24時間</b><span>ログインを保つ時間</span></div>
+      <div class="fg"><b>5分ごと</b><span>案内・採番・別紙の送信</span></div>
+      <div class="fg"><b>3か月</b><span>別紙の同意・前払いの入金期限</span></div>
+    </div>
+  </div>
+
+  <div class="key" aria-label="凡例">
+    <span><i></i>画面・処理</span>
+    <span class="k-job"><i></i>定期実行（5分ごと）</span>
+    <span class="k-mail"><i></i>利用者に届くメール</span>
+    <span class="k-todo"><i></i>未実装</span>
+    <span>番号の順に進みます</span>
+  </div>
+
+  <div class="lanes" id="lanes" role="img" aria-label="5つのレーンと6つの段階のスイムレーン図"></div>
+  <div class="list" id="list"></div>
+</div></div>
+
+<div class="band"><div class="wrap lower">
+  <div>
+    <h2>申込（二次創作物ごと）の状態の進み方</h2>
+    <ol class="track">
+      <li>受付</li><li>確認中</li><li>別紙を準備中</li><li class="you">別紙の同意待ち</li><li class="you">入金待ち</li><li class="go">提出待ち</li><li>審査中</li><li class="go">認証済み</li>
+    </ol>
+    <p class="note">緑の淡い色は利用者の番、濃い緑は許諾が有効な状態。入金待ちは前払いだけです（後払い・相殺は別紙に同意した時点で有効）。権利者の決まらない原作は「確認中」で事務局が個別に確認し、照合コードが合わない同意も「確認中」で止めます。取消・修正のお願い・認証停止中・終了もカードに出ます。</p>
+    <h2 style="margin-top:22px">専用ページの画面</h2>
+    <ul class="rules">
+      <li><b>上部</b>：契約番号・お名前・ログインの期限・ログアウト</li>
+      <li><b>申込の状況</b>：二次創作物ごとに1枚。SPLL番号・利用区分・対象原作・支払方法・期限と「次にすること」。提出待ち以降は「作品を提出する」</li>
+      <li><b>新しく申し込む</b>：① 名称（予定）→ ② 利用区分（支払方法つき）→ ③ 対象原作の検索・選択 → ④ 内容の確認と同意</li>
+    </ul>
+  </div>
+  <div>
+    <h2>設計で守っていること</h2>
+    <ul class="rules">
+      <li><b>番号だけでは入れない</b>：番号とメールの両方が台帳と合ったときだけ、登録済みのアドレスへコードを送る。合否は画面に出さない</li>
+      <li><b>メールに鍵を載せない</b>：案内メールは契約番号とログインURLだけ。セッションはログインしたブラウザにだけ置く</li>
+      <li><b>ハッシュだけ保存</b>：メール・コード・接続元・セッションは台帳にハッシュで持つ</li>
+      <li><b>回数制限</b>：コードの要求は同じ番号で1時間5回・接続元で10回。申込は1日10件まで</li>
+      <li><b>口座情報は出さない</b>：振込先は別紙に付いた請求書にだけ載せる</li>
+      <li><b>混雑に強く</b>：画面は AWS の静的ページ。申込は受付表に1行足して返し、採番・PDF・送信は定期実行。同じ申込の二重送信は1件</li>
+      <li><b>終了・確認中</b>：コードの代わりに案内メール。契約を終了すると全端末のログインが切れ、受付中の申込は取消</li>
+    </ul>
+    <div class="todo-box"><b>未実装</b>：Lambda の <code>/api/login</code>・<code>/api/my</code>・<code>/api/intake</code>（仕様は README のみ）と、クラウドサインフォームの締結通知から利用許諾契約の作成への接続。</div>
+  </div>
+</div></div>
+
+<script>
+{
+  const PH = [['契約','最初に1回'],['ログイン','専用ページへ'],['申込','二次創作物ごと'],['確認・承認','事務局'],['別紙','個別契約'],['支払・提出','許諾が有効に']];
+  const LN = [['user','利用者','ブラウザ・メール'],['aws','入口サイト','AWS S3＋Lambda'],['gas','GAS②','業務の処理'],['ops','事務局','管理画面'],['cs','クラウドサイン','電子契約']];
+  // [番号, レーン, 段階, 見出し, 説明, 種類(job|mail|todo|''), 備考タグ]
+  const S = [
+    [1,'user',0,'「はじめての方」で同意','index → start.html。契約書・ガイドライン・プライバシーに同意',''],
+    [2,'aws',0,'契約番号を予約','/api/intake → web_reserveAgreementNo。番号と受付番号をフォームの隠し欄へ','todo'],
+    [3,'cs',0,'フォーム入力 → 締結','契約書に契約番号を印字。内容を確認して同意すると成立',''],
+    [4,'gas',0,'利用許諾契約を作成','印字の番号を予約と照合。合えば有効、合わない・重複は確認待ち','todo'],
+    [5,'ops',0,'確認待ちの確認','重複・番号違いを確認して有効にする（または終了）',''],
+    [6,'gas',0,'専用ページの案内メール','契約番号とログインURLだけ（トークンは載せない）','job'],
+    [7,'user',0,'案内メールが届く','契約番号を控える。契約書にも記載','mail'],
+    [8,'user',1,'login.html で番号＋メール','一致の有無にかかわらず、コード入力の画面へ',''],
+    [9,'aws',1,'/api/login を中継','request・verify を GAS② へ。接続元で回数を絞る','todo'],
+    [10,'gas',1,'確認コードを発行','web_requestLoginCode。一致したら登録メールへ6桁。終了・確認中は案内だけ',''],
+    [11,'user',1,'コードが届き、入力','10分以内・5回まで。全角の数字も可','mail'],
+    [12,'gas',1,'セッションを発行','web_verifyLoginCode。24時間、ハッシュだけ保存。ほかの端末は残す',''],
+    [13,'user',2,'my.html で申し込む','① 名称 → ② 利用区分 → ③ 対象原作 → ④ 確認と同意',''],
+    [14,'gas',2,'受付表に1行','web_applyWorks。重複・1日の上限を確かめてすぐ返す',''],
+    [15,'gas',2,'SPLL番号を採番','条件（原作・権利者・料金表の版・支払方法）を固定 → 承認待ち。権利者未定は個別確認','job'],
+    [16,'ops',3,'申込を承認','管理画面で確認して承認、または理由を添えて承認しない（ワンオペ／2人体制）',''],
+    [17,'gas',4,'別紙PDFを作って送信','前払いは請求書つき。照合コードを台帳に記録し CloudSign API で送る','job'],
+    [18,'cs',4,'別紙に同意','届いたメールから内容を確認して同意。3か月で失効',''],
+    [19,'gas',4,'同意を確認して追加','照合コードが一致 → 本契約に追加。違えば確認中で止める',''],
+    [20,'user',5,'前払いは振込','請求書の振込先へ。後払い・相殺は同意で許諾が有効',''],
+    [21,'ops',5,'入金を取り込む','入金CSVで照合 → 許諾が有効（提出待ち）',''],
+    [22,'user',5,'作品を提出','専用ページの「作品を提出する」→ 審査 → 認証・バッジ','']
+  ];
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]);
+  const tag = k => k === 'job' ? '<span class="tag t-job">定期実行</span>' : k === 'todo' ? '<span class="tag t-todo">未実装</span>' : '';
+  const card = (s, who) => `<div class="cd ${s[5]}"><div class="h"><span class="n">${s[0]}</span><span>${esc(s[3])}</span>${who || ''}</div><p>${esc(s[4])}</p>${tag(s[5])}</div>`;
+  let g = '<div class="ph corner"></div>' + PH.map(p => `<div class="ph">${esc(p[0])}<small>${esc(p[1])}</small></div>`).join('');
+  LN.forEach(l => {
+    const rc = l[0] === 'user' ? ' r-user' : '';
+    g += `<div class="ln${rc}">${esc(l[1])}<small>${esc(l[2])}</small></div>`;
+    PH.forEach((_, i) => { g += `<div class="cell${rc}">${S.filter(s => s[1] === l[0] && s[2] === i).map(s => card(s)).join('')}</div>`; });
+  });
+  document.getElementById('lanes').innerHTML = g;
+  const lane = Object.fromEntries(LN.map(l => [l[0], l[1]]));
+  document.getElementById('list').innerHTML = PH.map((p, i) => `<section><h3>${esc(p[0])}<small>${esc(p[1])}</small></h3>${
+    S.filter(s => s[2] === i).map(s => card(s, `<span class="who${s[1] === 'user' ? ' r-user' : ''}">${esc(lane[s[1]])}</span>`)).join('')}</section>`).join('');
+}
+</script>

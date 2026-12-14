@@ -1,0 +1,860 @@
+<title>SPLL 案件ボード</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;700&display=swap">
+<style>
+/* Layout: 1枚の業務画面。左=状態ボード / 中央=案件一覧 / 右=詳細とスイッチ。設定・事務局運営は右から出る別パネル */
+:root{
+  --bg:#eef1f4; --panel:#ffffff; --sunk:#f6f8fa; --ink:#16202b; --muted:#5a6573; --line:#dbe0e6;
+  --accent:#0f6d6c; --accent-ink:#ffffff; --accent-soft:#e2f1f0;
+  --ok:#1d7a4c; --warn:#9a5c00; --bad:#b0261c; --info:#2f5b94; --idle:#8a939e;
+  --paper:#ffffff; --paper-ink:#1b1b1b; --shadow:0 1px 2px rgba(20,30,40,.06),0 6px 24px rgba(20,30,40,.08);
+  --f-body:"Noto Sans JP",system-ui,-apple-system,"Hiragino Sans","Yu Gothic UI",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#11161b; --panel:#192027; --sunk:#141a20; --ink:#e5eaef; --muted:#9aa5b1; --line:#2b333c;
+  --accent:#4fb4b1; --accent-ink:#0b1f1f; --accent-soft:#183332;
+  --ok:#5cc08a; --warn:#e2a64c; --bad:#ef7d72; --info:#8fb1e2; --idle:#6e7985;
+  --paper:#f4f2ec; --paper-ink:#1b1b1b; --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 28px rgba(0,0,0,.35); color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#11161b; --panel:#192027; --sunk:#141a20; --ink:#e5eaef; --muted:#9aa5b1; --line:#2b333c;
+  --accent:#4fb4b1; --accent-ink:#0b1f1f; --accent-soft:#183332;
+  --ok:#5cc08a; --warn:#e2a64c; --bad:#ef7d72; --info:#8fb1e2; --idle:#6e7985;
+  --paper:#f4f2ec; --paper-ink:#1b1b1b; --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 28px rgba(0,0,0,.35); color-scheme:dark }
+
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased}
+*{box-sizing:border-box}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+.app{height:100%;display:flex;flex-direction:column}
+
+/* header */
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--panel);border-bottom:1px solid var(--line);
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.brand{display:flex;align-items:baseline;gap:8px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.brand .seal{font-family:var(--f-mono);font-size:12px;color:var(--accent-ink);background:var(--accent);padding:2px 7px;border-radius:3px;letter-spacing:.08em}
+.search{flex:1 1 260px;min-width:0;display:flex}
+.search input{width:100%;border:1px solid var(--line);background:var(--sunk);border-radius:8px;padding:7px 12px}
+.top .spacer{flex:0 1 auto;min-width:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.who select{max-width:100%}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.who{display:flex;align-items:center;gap:6px;font-size:13px}
+.who select{border:1px solid var(--line);background:var(--sunk);border-radius:8px;padding:5px 8px}
+.attn{font-size:13px;border-radius:999px;padding:4px 10px;background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn);font-weight:500;border:0}
+.demo-tag{font-size:11px;color:var(--muted);border:1px dashed var(--line);border-radius:4px;padding:1px 6px}
+
+/* main grid */
+.main{flex:1;min-height:0;display:grid;grid-template-columns:236px minmax(0,1fr) 420px}
+.col{min-height:0;overflow:auto}
+.board{border-right:1px solid var(--line);padding:14px 10px 20px 16px;padding-left:max(16px,env(safe-area-inset-left,0px))}
+.list{padding:14px 16px 24px}
+.detail{border-left:1px solid var(--line);background:var(--panel)}
+
+/* status board */
+.bgroup{margin-bottom:14px}
+.bgroup h3{font-size:11px;letter-spacing:.12em;color:var(--muted);margin:0 0 4px 8px;font-weight:500}
+.brow{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;text-align:left;padding:6px 8px;border-radius:7px}
+.brow:hover{background:var(--sunk)}
+.brow.on{background:var(--accent-soft);color:var(--ink)}
+.brow .lab{flex:1;min-width:0}
+.brow .n{font-family:var(--f-mono);font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
+.brow .flag{width:7px;height:7px;border-radius:50%;background:transparent;flex:0 0 7px}
+.brow.need .flag{background:var(--warn)}
+.brow.need .n{color:var(--warn);font-weight:500}
+.brow.zero .n{color:var(--idle)}
+.bsep{border-top:1px solid var(--line);margin:10px 8px}
+
+/* list */
+.lhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:0 0 10px;flex-wrap:wrap}
+.lhead h2{font-size:16px;margin:0;text-wrap:balance}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.rows{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.r{display:grid;grid-template-columns:128px minmax(0,1.2fr) minmax(0,1.3fr) 150px 136px 76px;gap:10px;align-items:center;padding:9px 14px;border-top:1px solid var(--line);cursor:pointer;width:100%;background:transparent;border-left:0;border-right:0;border-bottom:0;text-align:left}
+.r:first-child{border-top:0}
+.r.h{cursor:default;font-size:11px;color:var(--muted);letter-spacing:.06em;background:var(--sunk)}
+.r:not(.h):hover{background:var(--sunk)}
+.r.sel{background:var(--accent-soft)}
+.r .who2{min-width:0}
+.r .who2 b{font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r .who2 span{font-size:12px;color:var(--muted);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r .wk{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r .upd{font-size:12px;color:var(--muted);text-align:right}
+.empty{padding:28px;text-align:center;color:var(--muted)}
+
+/* pills & axes */
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;border-radius:999px;padding:2px 9px;white-space:nowrap;font-weight:500;
+  background:color-mix(in srgb,var(--c) 13%,transparent);color:var(--c)}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--c)}
+.axes{display:flex;gap:5px}
+.ax{width:20px;height:20px;border-radius:5px;display:grid;place-items:center;font-size:11px;font-weight:700;
+  background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c);font-family:var(--f-mono)}
+.c-ok{--c:var(--ok)} .c-warn{--c:var(--warn)} .c-bad{--c:var(--bad)} .c-info{--c:var(--info)} .c-idle{--c:var(--idle)} .c-acc{--c:var(--accent)}
+
+/* detail */
+.dempty{padding:40px 24px;color:var(--muted)}
+.dhead{padding:16px 18px 12px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+.dhead .id{font-family:var(--f-mono);font-size:13px;color:var(--muted)}
+.dhead h2{margin:2px 0 4px;font-size:18px;text-wrap:balance}
+.dhead .close{margin-left:auto;display:none}
+.sec{padding:14px 18px;border-bottom:1px solid var(--line)}
+.sec h3{margin:0 0 10px;font-size:12px;letter-spacing:.1em;color:var(--muted);font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.states{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;align-items:center;font-size:13px}
+.states dt{color:var(--muted)}
+.states dd{margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.states .code{font-family:var(--f-mono);font-size:11.5px;color:var(--muted)}
+
+.sw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px dashed var(--line)}
+.sw:first-of-type{border-top:0;padding-top:2px}
+.sw .t{font-weight:500}
+.sw .d{grid-column:1/-1;font-size:12px;color:var(--muted)}
+.sw .why{grid-column:1/-1;font-size:12px;color:var(--muted);display:flex;gap:6px}
+.sw .why::before{content:"押せない理由";font-size:10.5px;letter-spacing:.05em;border:1px solid var(--line);border-radius:3px;padding:0 4px;white-space:nowrap;height:fit-content}
+.sw.locked .why::before{content:"権限なし"}
+.sw.off .t{color:var(--muted)}
+.tag{font-size:10.5px;border-radius:3px;padding:0 5px;margin-left:6px;vertical-align:1px;border:1px solid var(--line);color:var(--muted);font-weight:400}
+.tag.appr{border-color:color-mix(in srgb,var(--info) 50%,var(--line));color:var(--info)}
+.tag.future{border-style:dashed}
+
+.toggle{position:relative;width:44px;height:24px;border-radius:999px;border:0;background:var(--line);padding:0;flex:0 0 44px}
+.toggle::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--panel);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+.toggle[aria-checked="true"]{background:var(--warn)}
+.toggle[aria-checked="true"]::after{left:23px}
+.toggle:disabled{opacity:.45;cursor:not-allowed}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:5px 10px;font-size:13px;border-left:1px solid var(--line)}
+.seg button:first-child{border-left:0}
+.seg button:hover:not(:disabled){background:var(--sunk)}
+.seg button:disabled{opacity:.45;cursor:not-allowed}
+
+.pend{grid-column:1/-1;border:1px solid color-mix(in srgb,var(--info) 40%,var(--line));background:color-mix(in srgb,var(--info) 8%,transparent);border-radius:8px;padding:8px 10px;font-size:12.5px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.pend .grow{flex:1 1 160px;min-width:0}
+
+.works{display:grid;gap:6px}
+.work{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;font-size:13px}
+.work .no{font-family:var(--f-mono);color:var(--muted);font-size:12px;padding-top:1px}
+.work small{display:block;color:var(--muted);font-size:12px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.tl{display:grid;gap:8px;font-size:12.5px}
+.tl div{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px}
+.tl time{font-family:var(--f-mono);color:var(--muted);font-size:11.5px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+details.more summary{cursor:pointer;color:var(--muted);font-size:12px;letter-spacing:.1em;list-style:none}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::before{content:"▸ ";} details.more[open] summary::before{content:"▾ ";}
+.demo{background:var(--sunk)}
+.demo h3::after{content:"モック専用";font-size:10.5px;border:1px dashed var(--line);border-radius:3px;padding:0 5px;letter-spacing:0}
+
+/* overlay / drawer / modal */
+.scrim{position:fixed;inset:0;background:rgba(10,16,22,.45);z-index:40}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(760px,100%);background:var(--bg);z-index:41;display:flex;flex-direction:column;box-shadow:var(--shadow);
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
+.drawer .dtop{display:flex;gap:10px;align-items:center;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.drawer .dtop h2{margin:0;font-size:16px}
+.tabs{display:flex;gap:4px;margin-left:12px}
+.tabs button{border:0;background:transparent;padding:6px 12px;border-radius:7px;color:var(--muted)}
+.tabs button[aria-selected="true"]{background:var(--accent-soft);color:var(--ink);font-weight:500}
+.drawer .dbody{flex:1;overflow:auto;padding:16px 18px 30px;display:grid;gap:14px;align-content:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h4{margin:0 0 8px;font-size:14px}
+.setrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.setrow:first-of-type{border-top:0}
+.setrow small{grid-column:1/-1;color:var(--muted);font-size:12px}
+.tbl{overflow-x:auto}
+.tbl table{border-collapse:collapse;width:100%;font-size:13px;min-width:460px}
+.tbl th,.tbl td{text-align:left;padding:7px 8px;border-top:1px solid var(--line);vertical-align:top}
+.tbl th{font-size:11.5px;color:var(--muted);font-weight:500;border-top:0}
+
+.modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100% - 32px));background:var(--panel);border-radius:12px;z-index:51;box-shadow:var(--shadow);padding:18px}
+.modal h3{margin:0 0 6px;font-size:16px}
+.modal p{margin:0 0 12px;color:var(--muted);font-size:13px}
+.modal label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
+.modal textarea,.modal input,.modal select{width:100%;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--sunk)}
+.modal textarea{min-height:76px;resize:vertical}
+.modal .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.modal .err{color:var(--bad);font-size:12px;min-height:1.2em;margin-top:4px}
+.scrim.top{z-index:50}
+
+/* contract preview */
+.pv{position:fixed;inset:0;z-index:45;background:color-mix(in srgb,var(--bg) 96%,black);display:flex;flex-direction:column;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.pv .ptop{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--panel);border-bottom:1px solid var(--line);
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.pv .ptop h2{margin:0;font-size:16px}
+.pv .pbody{flex:1;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:0}
+.pv .pages{padding:20px;display:grid;gap:18px;justify-items:center;align-content:start}
+.pv .side{border-left:1px solid var(--line);background:var(--panel);padding:16px;font-size:13px;display:grid;gap:14px;align-content:start}
+.sheet{width:min(560px,100%);aspect-ratio:210/297;background:var(--paper);color:var(--paper-ink);box-shadow:0 1px 3px rgba(0,0,0,.18),0 10px 30px rgba(0,0,0,.12);
+  padding:5.5% 7%;font-size:9.5px;line-height:1.55;display:flex;flex-direction:column;font-family:"Noto Serif JP","Hiragino Mincho ProN","Yu Mincho",serif;max-width:100%}
+.sheet h1{font-size:14px;text-align:center;margin:0 0 10px;letter-spacing:.2em}
+.sheet h2{font-size:10.5px;margin:8px 0 4px;border-bottom:1px solid #444;padding-bottom:2px}
+.sheet table{border-collapse:collapse;width:100%;font-size:inherit;line-height:1.45}
+.sheet td,.sheet th{border:1px solid #888;padding:2px 5px;vertical-align:top;text-align:left;font-weight:400}
+.sheet th{background:#efefea;white-space:nowrap;width:24%}
+.sheet .wt th{width:auto;text-align:center}
+.sheet .wt td:first-child{text-align:right;width:28px;font-family:var(--f-mono)}
+.sheet .foot{margin-top:auto;display:flex;justify-content:space-between;font-size:8px;color:#666;font-family:var(--f-mono)}
+.sheet p{margin:0 0 4px}
+.flow{display:grid;gap:6px;font-family:var(--f-mono);font-size:12px}
+.flow div{display:flex;gap:8px;align-items:baseline}
+.flow b{font-weight:500;color:var(--accent)}
+
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:9px;z-index:60;font-size:13px;max-width:calc(100% - 32px);box-shadow:var(--shadow)}
+
+/* responsive */
+@media (max-width:1180px){
+  .main{grid-template-columns:220px minmax(0,1fr)}
+  .detail{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);z-index:30;box-shadow:var(--shadow);overflow:auto;
+    padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-right:env(safe-area-inset-right,0px)}
+  .detail.closed{display:none}
+  .dhead .close{display:inline-block}
+}
+@media (max-width:760px){
+  .main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .board{border-right:0;border-bottom:1px solid var(--line);display:flex;gap:6px;overflow-x:auto;padding:10px 16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .bgroup{margin:0;display:flex;gap:6px}
+  .bgroup h3,.bsep{display:none}
+  .brow{white-space:nowrap;border:1px solid var(--line);background:var(--panel);width:auto}
+  .list{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .r{grid-template-columns:minmax(0,1fr) auto;gap:4px 10px}
+  .r.h{display:none}
+  .r .wk,.r .upd{grid-column:1/-1}
+  .r .idc{grid-column:1/2}
+  .pv .pbody{grid-template-columns:minmax(0,1fr)}
+  .pv .side{border-left:0;border-top:1px solid var(--line)}
+  .tabs{margin-left:0}
+  .top .lg,.demo-tag{display:none}
+  .who{flex:1 1 auto;min-width:0}
+}
+@media (prefers-reduced-motion:reduce){ .toggle::after{transition:none} }
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="brand"><span class="seal">SPLL</span>案件ボード <span class="demo-tag">モック・サンプルデータ</span></div>
+    <div class="search"><input id="q" type="search" placeholder="SPLL番号・氏名・サークル名・原作名で検索" aria-label="案件を検索"></div>
+    <div class="spacer">
+      <button class="attn" id="attnBtn" type="button"></button>
+      <label class="who" for="actor">操作者
+        <select id="actor"></select>
+      </label>
+      <button class="btn" id="csvBtn" type="button">入金CSVを取り込む</button>
+      <button class="btn" id="openSettings" type="button" aria-label="設定・事務局運営">⚙ <span class="lg">設定・事務局運営</span></button>
+    </div>
+  </header>
+  <div class="main">
+    <nav class="col board" id="board" aria-label="状態ボード"></nav>
+    <section class="col list" aria-label="案件一覧">
+      <div class="lhead">
+        <h2 id="listTitle">要対応</h2>
+        <div class="legend"><span>軸：<b>契</b>約 / <b>別</b>紙 / <b>入</b>金 / <b>審</b>査 / <b>認</b>証</span><span class="c-ok" style="color:var(--ok)">● 完了</span><span style="color:var(--info)">● 進行中</span><span style="color:var(--warn)">● 要対応・停止</span><span style="color:var(--bad)">● 終了・差戻し</span></div>
+      </div>
+      <div class="rows" id="rows"></div>
+    </section>
+    <aside class="col detail closed" id="detail" aria-label="案件の詳細"></aside>
+  </div>
+</div>
+<div id="layer"></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/* ===== 定義（spll_src/12_license_state.gs の状態とイベントに合わせる） ===== */
+const CS = {
+  APPLICATION_RECEIVED:{l:'申込受付',g:'申込〜別紙',c:'info'},
+  APPROVAL_PENDING:{l:'承認待ち',g:'申込〜別紙',c:'warn',need:true},
+  MANUAL_REVIEW:{l:'個別確認',g:'申込〜別紙',c:'warn',need:true},
+  SIGNING:{l:'別紙の同意待ち',g:'申込〜別紙',c:'info'},
+  PAYMENT_PENDING:{l:'入金待ち（前払い）',g:'申込〜別紙',c:'info'},
+  HOLD:{l:'条件不一致',g:'申込〜別紙',c:'warn',need:true},
+  AWAITING_SUBMISSION:{l:'提出待ち',g:'許諾後',c:'info'},
+  REVIEWING:{l:'審査中',g:'許諾後',c:'warn',need:true},
+  CORRECTION_REQUIRED:{l:'是正中',g:'許諾後',c:'bad'},
+  CERTIFIED:{l:'認証済',g:'認証',c:'ok'},
+  SUSPENDED:{l:'停止中',g:'認証',c:'warn'},
+  TERMINATED:{l:'終了',g:'終了',c:'idle'},
+  CANCELLED:{l:'取消',g:'終了',c:'idle'}
+};
+const CT = {NOT_STARTED:['未送信','idle','○'],SIGNING:['同意待ち','info','◐'],SIGNED:['本契約に追加済','ok','●'],TERMINATED:['取消・終了','bad','✕']};
+const PAY = {NOT_REQUIRED:['未請求','idle','○'],UNPAID:['未入金','info','◐'],PAID:['入金済','ok','●'],OVERDUE:['期限超過','warn','!']};
+const RV = {NOT_STARTED:['未着手','idle','○'],AWAITING_SUBMISSION:['提出待ち','idle','○'],IN_REVIEW:['審査中','info','◐'],PENDING:['審査中','info','◐'],
+  CLEARED:['承認','ok','●'],CORRECTION_REQUIRED:['是正','bad','✕'],ESCALATED:['上申','warn','!']};
+const AG = {NOT_STARTED:['未締結','idle','○'],SIGNING:['同意待ち','info','◐'],ACTIVE:['有効','ok','●'],TERMINATED:['終了','bad','✕']};
+const CE = {NOT_ISSUED:['未発行','idle','○'],ACTIVE:['有効','ok','●'],SUSPENDED:['停止','warn','‖'],EXPIRED:['期限切れ','warn','⌛'],REVOKED:['失効','bad','✕'],TERMINATED:['終了','bad','✕']};
+const REASONS = {FEE_PAYMENT_UNCONFIRMED:'利用許諾料の入金未確認',GUIDELINE_REVIEW:'ガイドライン違反の疑い',RIGHTS_CLAIM:'権利者からの申立て',OTHER:'その他'};
+const ROLE_LABEL = {SYSTEM_ADMIN:'システム管理',LEGAL_ADMIN:'法務',OPERATIONS:'運用',REVIEWER:'審査',AUDITOR:'監査'};
+const USERS = [
+  {id:'tanaka',name:'田中（運用・審査）',roles:['OPERATIONS','REVIEWER']},
+  {id:'sasaki',name:'佐々木（法務）',roles:['LEGAL_ADMIN','OPERATIONS']},
+  {id:'mori',name:'森（法務）',roles:['LEGAL_ADMIN']},
+  {id:'ueda',name:'上田（監査）',roles:['AUDITOR']}
+];
+/* 利用区分 → 支払方法（料金表の列）。商品販売＝定額・前払い、電子配信＝売上連動・後払い */
+const USAGE = {
+  '商品販売':{pay:'PREPAID',route:'定額',fee:'16,500円／別紙（前払い）',amount:16500},
+  '電子配信':{pay:'POSTPAID',route:'売上連動',fee:'販売額の10%（後払い・四半期ごと）',amount:8250}
+};
+const PAY_LABEL = {PREPAID:'前払い',POSTPAID:'後払い'};
+
+/* ===== サンプルデータ（架空） ===== */
+const WORKS = [
+  {id:'W01',name:'星喰いの迷宮',lic:'株式会社サンプルゲームズ',credit:'©サンプルゲームズ「星喰いの迷宮」'},
+  {id:'W02',name:'黄昏ギルド戦記',lic:'ギルドワークス合同会社',credit:'©ギルドワークス／黄昏ギルド戦記'},
+  {id:'W03',name:'深淵図書館RPG',lic:'株式会社サンプルゲームズ',credit:'©サンプルゲームズ「深淵図書館RPG」'},
+  {id:'W04',name:'蒸気都市アルヴァ',lic:'アルヴァ制作委員会',credit:'©アルヴァ制作委員会'},
+  {id:'W05',name:'月影の神話TRPG',lic:'月影書房',credit:'©月影書房／月影の神話TRPG'},
+  {id:'W06',name:'辺境開拓記',lic:'ギルドワークス合同会社',credit:'©ギルドワークス／辺境開拓記'},
+  {id:'W07',name:'夢見る機械の国',lic:'株式会社サンプルゲームズ',credit:'©サンプルゲームズ「夢見る機械の国」'}
+];
+const W = id => WORKS.find(w=>w.id===id);
+/* 利用許諾契約（契約番号ごと）。formrun → CloudSign で1人1回。案件（SPLL番号）は契約が有効な人だけが専用ページから作る */
+const PARTS = {
+  'C-00042':{st:'ACTIVE',at:'2026-06-02'}, 'C-00043':{st:'ACTIVE',at:'2026-06-20'}, 'C-00044':{st:'ACTIVE',at:'2026-07-01'},
+  'C-00045':{st:'ACTIVE',at:'2026-07-15'}, 'C-00046':{st:'ACTIVE',at:'2026-08-03'}, 'C-00047':{st:'ACTIVE',at:'2026-08-21'},
+  'C-00048':{st:'ACTIVE',at:'2026-09-02'}, 'C-00049':{st:'ACTIVE',at:'2026-09-10'}, 'C-00050':{st:'ACTIVE',at:'2026-09-30'},
+  'C-00051':{st:'ACTIVE',at:'2026-08-01'}, 'C-00052':{st:'ACTIVE',at:'2026-10-11'}, 'C-00053':{st:'TERMINATED',at:'2026-05-01'}, 'C-00054':{st:'ACTIVE',at:'2026-06-30'}
+};
+const PID = {132:'C-00051',131:'C-00042',121:'C-00042',130:'C-00043',129:'C-00044',128:'C-00045',127:'C-00046',126:'C-00047',125:'C-00048',124:'C-00049',123:'C-00050',122:'C-00051',120:'C-00052',118:'C-00053',117:'C-00054'};
+const TODAY = '2026-11-17';
+const addDays = (d,n) => { const x=new Date(d+'T00:00:00Z'); x.setUTCDate(x.getUTCDate()+n); return x.toISOString().slice(0,10); };
+const addMonths = (d,n) => { const x=new Date(d+'T00:00:00Z'); x.setUTCMonth(x.getUTCMonth()+n); return x.toISOString().slice(0,10); };
+const mk = (n,party,circle,cs,ct,rv,ce,works,extra) => { const usage=(extra&&extra.usage)||'商品販売'; const u=USAGE[usage]; return Object.assign({
+  id:'SPLL-202611-'+String(n).padStart(4,'0'),party,circle,cs,ct,rv,ce,works,reason:'',usage,route:u.route,fee:u.fee,pay:u.pay,amount:u.amount,
+  email:'creator'+n+'@example.com',pid:PID[n],sub:null,req:null,updated:'11/16 18:20',
+  sent:ct==='NOT_STARTED'?'':'2026-10-15', agreed:['SIGNED','TERMINATED'].includes(ct)?'2026-10-20':'',
+  ps:['SIGNED','TERMINATED'].includes(ct)?'PAID':'NOT_REQUIRED', due:'', paidAt:['SIGNED','TERMINATED'].includes(ct)?'2026-10-24':'',
+  tl:[{t:'10/02 10:12',w:'専用ページ',e:'申込受付（SPLL番号発行）'}]},extra||{}); };
+const CASES = [
+  mk(132,'森下 遥','ねこ舎','APPROVAL_PENDING','NOT_STARTED','NOT_STARTED','NOT_ISSUED',['W02','W05'],{updated:'11/23 10:05',sub:null,note:'二次創作物「TRPGリプレイ『黄昏の宴』（予定）」。原作2件・商品販売（前払い）。内容を確認して承認する'}),
+  mk(131,'山田 太郎','星屑工房','REVIEWING','SIGNED','IN_REVIEW','NOT_ISSUED',['W01','W03'],{sub:{title:'シナリオ集『迷宮の夜明け』',ver:2,ai:'指摘2件（クレジット表記の位置、軽微な表現）'},updated:'11/17 09:41'}),
+  mk(130,'佐藤 花子','くじら亭','HOLD','SIGNED','NOT_STARTED','NOT_ISSUED',['W02'],{ps:'UNPAID',paidAt:'',updated:'11/17 08:05',note:'同意された別紙の照合コードが台帳と一致しない（別紙の再送後に旧い書類へ同意された可能性）'}),
+  mk(129,'鈴木 一郎','','MANUAL_REVIEW','NOT_STARTED','NOT_STARTED','NOT_ISSUED',['W01','W02','W03','W04','W05','W06','W07'],{updated:'11/16 21:10',note:'特約の希望あり（イベント限定の頒布部数）。条件を確認してから別紙を送信する。対象原作 7 件でも別紙に全件載る'}),
+  mk(128,'高橋 美咲','Lantern','SUSPENDED','SIGNED','CLEARED','SUSPENDED',['W05'],{usage:'電子配信',reason:'FEE_PAYMENT_UNCONFIRMED',ps:'OVERDUE',paidAt:'',due:'2026-10-31',sub:{title:'リプレイ本『月下の宴』（電子版）',ver:1,ai:'指摘なし'},updated:'11/15 12:00'}),
+  mk(127,'伊藤 健','夜更かし卓','CERTIFIED','SIGNED','CLEARED','ACTIVE',['W04'],{usage:'電子配信',due:'2026-12-31',ps:'UNPAID',paidAt:'',sub:{title:'サプリ『蒸気と歯車』（PDF）',ver:1,ai:'指摘なし'},updated:'11/14 16:30'}),
+  mk(126,'渡辺 葵','あおい堂','SIGNING','SIGNING','NOT_STARTED','NOT_ISSUED',['W03','W07'],{sent:'2026-11-16',updated:'11/16 15:02'}),
+  mk(125,'中村 蓮','','PAYMENT_PENDING','SIGNED','NOT_STARTED','NOT_ISSUED',['W06'],{agreed:'2026-11-12',ps:'UNPAID',paidAt:'',updated:'11/12 11:45'}),
+  mk(124,'小林 楓','楓文庫','CORRECTION_REQUIRED','SIGNED','CORRECTION_REQUIRED','NOT_ISSUED',['W02','W06'],{usage:'電子配信',due:'2026-12-31',ps:'UNPAID',paidAt:'',sub:{title:'TRPGアンソロジー『辺境の灯』',ver:1,ai:'指摘4件（原作の固有画像の流用の疑い）'},updated:'11/10 10:20'}),
+  mk(123,'加藤 翼','ツバサ会','CERTIFIED','SIGNED','CLEARED','ACTIVE',['W01'],{sub:{title:'ソロアドベンチャー『星の底』',ver:1,ai:'指摘なし'},updated:'11/08 09:00',req:{kind:'revoke',to:'REVOKED',reason:'RIGHTS_CLAIM',text:'権利者から表現の差し止め申立て（11/07受付）',by:'sasaki',at:'11/16 17:44'}}),
+  mk(122,'吉田 陽','','SIGNING','SIGNING','NOT_STARTED','NOT_ISSUED',['W05','W01','W04'],{sent:'2026-08-20',updated:'08/20 09:58'}),
+  mk(121,'山本 結衣','ゆいのたね','CERTIFIED','SIGNED','CLEARED','ACTIVE',['W03'],{sub:{title:'シナリオ『図書館の亡霊』',ver:1,ai:'指摘なし'},updated:'10/30 14:12'}),
+  mk(120,'松本 大地','','MANUAL_REVIEW','SIGNED','ESCALATED','NOT_ISSUED',['W07'],{sub:{title:'カードゲーム『機械の国の子供たち』',ver:1,ai:'指摘1件（利用区分外の可能性：カードゲーム化）'},updated:'11/13 13:13'}),
+  mk(118,'井上 茜','茜色舎','TERMINATED','TERMINATED','CLEARED','TERMINATED',['W02'],{updated:'09/30 10:00'}),
+  mk(117,'木村 湊','','CANCELLED','SIGNING','NOT_STARTED','NOT_ISSUED',['W04'],{sent:'2026-06-10',updated:'09/11 03:00',tl:[{t:'06/10 10:12',w:'専用ページ',e:'申込受付（SPLL番号発行）'},{t:'09/11 03:00',w:'system',e:'別紙の同意期限（送信から3か月）を過ぎたため取消'}]})
+];
+/* 入金CSVの取込で照合できなかった行（要対応） */
+const UNMATCHED = [];
+const IMPORTED = new Set();
+/** 期限：同意待ち＝送信から3か月、入金待ち（前払い）＝追加から3か月 */
+const expiryOf = c => c.cs==='SIGNING' ? addMonths(c.sent,3) : (c.cs==='PAYMENT_PENDING' ? addMonths(c.agreed,3) : '');
+
+/* ===== 画面状態 ===== */
+const S = {filter:'action',q:'',sel:'SPLL-202611-0131',actor:'tanaka',twoPerson:false,settingsTab:'settings',feePct:50};
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const actor = () => USERS.find(u=>u.id===S.actor);
+const can = role => actor().roles.includes(role) || actor().roles.includes('SYSTEM_ADMIN');
+const now = () => { const d=new Date(); const p=n=>String(n).padStart(2,'0'); return p(d.getMonth()+1)+'/'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); };
+const certLive = s => ['ACTIVE','SUSPENDED','EXPIRED'].includes(s);
+const needsAction = c => !!(CS[c.cs].need || c.req || c.ps==='OVERDUE');
+const pill = (label,cls) => `<span class="pill c-${cls}">${esc(label)}</span>`;
+const ax = (map,v,name) => { const m=map[v]||['—','idle','·']; return `<span class="ax c-${m[1]}" title="${name}：${m[0]}">${m[2]}</span>`; };
+
+/* ===== ステータススイッチ：押せるか（事前検証）を状態から計算する ===== */
+function switches(c){
+  const L = [];
+  const pre = ['APPLICATION_RECEIVED','APPROVAL_PENDING','MANUAL_REVIEW','SIGNING','PAYMENT_PENDING','HOLD'];
+  // S1 別紙の作成と送信（CloudSign API）
+  const ag = PARTS[c.pid].st;
+  let sendWhy = '';
+  if(c.cs==='SIGNING') sendWhy = `送信済みです（同意待ち・期限 ${expiryOf(c)}）`;
+  else if(c.ct==='SIGNED') sendWhy = '別紙は本契約に追加済みです';
+  else if(!['APPROVAL_PENDING','MANUAL_REVIEW'].includes(c.cs)) sendWhy = `現在地「${CS[c.cs].l}」では承認できません`;
+  else if(ag!=='ACTIVE') sendWhy = '利用許諾契約が有効ではありません';
+  else if(c.req) sendWhy = '申請中です（下の「承認待ちの申請」を別の担当者が承認・却下します）';
+  L.push({key:'send',grp:'contract',t:'申込を承認して別紙を送る',d: S.twoPerson ? '2人体制：担当者Aが別紙＋請求書のプレビューで申込の内容を確かめて申請し、A以外の担当者Bが承認したときだけ別紙を作って CloudSign で送る（自動では作らない）' : 'ワンオペ：別紙＋請求書のプレビューで申込の内容（二次創作物・原作・利用区分・金額）を確かめて承認すると、別紙を作って CloudSign で送る（自動では作らない）',kind:'button',role:'OPERATIONS',appr:S.twoPerson,
+    why: sendWhy, extra:'preview'});
+  L.push({key:'reject',grp:'contract',t:'承認しない（差し戻し）',d: S.twoPerson ? '2人体制：担当者Aが理由をつけて申請し、別の担当者Bが承認すると、理由を添えてクリエーターへ知らせ、申込を取り消す' : '理由を添えてクリエーターへ知らせ、申込を取り消す',kind:'button',role:'OPERATIONS',danger:true,appr:S.twoPerson,
+    why: !['APPROVAL_PENDING','MANUAL_REVIEW','APPROVED'].includes(c.cs) ? '承認待ちの申込だけが対象です' : (c.req ? '申請中です' : '')});
+  // S2 条件確認
+  L.push({key:'confirm',grp:'contract',t:'条件を確認して別紙を有効にする',d:'同意された別紙と台帳の食い違いを法務が確認した後に使う。支払方法に応じて入金待ち／提出待ちへ進む',kind:'button',role:'LEGAL_ADMIN',
+    why: c.cs==='HOLD' ? '' : '条件不一致（HOLD）の案件だけが対象です'});
+  // S3 審査判定
+  const rvFrom = ['REVIEWING','CORRECTION_REQUIRED','MANUAL_REVIEW','CERTIFIED','SUSPENDED'];
+  let rvWhy = '';
+  if(!c.sub) rvWhy = '作品がまだ提出されていません';
+  else if(!rvFrom.includes(c.cs)) rvWhy = `現在地「${CS[c.cs].l}」では判定できません`;
+  else if(!['IN_REVIEW','PENDING','ESCALATED'].includes(c.rv)) rvWhy = `判定済みです（${RV[c.rv][0]}）。新しい版が提出されると再び判定できます`;
+  L.push({key:'review',grp:'review',t:'審査判定',d:'承認すると認証を発行し、バッジ生成ジョブを登録する',kind:'seg',role:'REVIEWER',why:rvWhy});
+  // S4 入金未確認で停止（ワンオペ／設定で2人体制）
+  const feeOn = c.ce==='SUSPENDED' && c.reason==='FEE_PAYMENT_UNCONFIRMED';
+  let feeWhy = '';
+  if(!(c.ce==='ACTIVE' || feeOn)) feeWhy = c.ce==='SUSPENDED' ? '別の理由で停止中です（下の「一時停止・復帰」で扱う）' : '有効な認証がありません';
+  L.push({key:'fee',grp:'cert',t:'入金未確認で停止',d: (c.ps==='OVERDUE'?'後払いの支払期限を過ぎて未入金。':'') + (S.twoPerson ? '2人体制：申請 → 別の担当者が承認して切り替わる' : 'ワンオペ：担当者1人で切り替えられる'),
+    kind: S.twoPerson ? 'request' : 'toggle', on:feeOn, role:'OPERATIONS', why:feeWhy, appr:S.twoPerson});
+  // S5 一時停止（その他）・復帰
+  let stWhy='', stMode='';
+  if(c.ce==='ACTIVE'){ stMode='suspend'; }
+  else if(['SUSPENDED','EXPIRED','REVOKED'].includes(c.ce) && !feeOn){ stMode='restore'; if(c.ct!=='SIGNED') stWhy='終了済みの契約では再有効化できません。再開は新しい契約の締結で行います'; }
+  else stWhy = feeOn ? '入金未確認の停止は上のスイッチで扱います' : '認証が発行されていません';
+  L.push({key:'suspend',grp:'cert',t: stMode==='restore' ? (c.ce==='REVOKED'?'失効からの再有効化':'停止からの復帰') : '一時停止（入金以外の理由）',
+    d:'申請 → 別の担当者（法務）が承認して切り替わる',kind:'request',role:'LEGAL_ADMIN',why:stWhy,appr:true,mode:stMode||'suspend'});
+  // S6 失効
+  L.push({key:'revoke',grp:'cert',t:'認証を失効させる',d:'申請 → 別の担当者（法務）が承認。バッジの配布も止まる',kind:'request',role:'LEGAL_ADMIN',appr:true,
+    why: certLive(c.ce) ? '' : '有効または停止中の認証がありません'});
+  // S7 契約終了
+  L.push({key:'terminate',grp:'contract2',t:'別紙を取り消す',d:'申請 → 別の担当者（法務）が承認。この SPLL番号（作品）の許諾だけが終わる。終了後は認証を再有効化できない',kind:'request',role:'LEGAL_ADMIN',appr:true,
+    why: c.ct==='SIGNED' ? '' : '本契約に追加済みの別紙がありません'});
+  L.push({key:'endmaster',grp:'contract2',t:'利用許諾契約を終了する',d:'申請 → 別の担当者（法務）が承認。この契約のすべての別紙（許諾）も終わる',kind:'request',role:'LEGAL_ADMIN',appr:true,
+    why: ag==='ACTIVE' ? '' : '有効な利用許諾契約がありません'});
+  // S9 申込取消
+  L.push({key:'cancel',grp:'contract2',t:'申込を取り消す',d:'許諾が有効になる前の申込を取り消す（同意待ちなら CloudSign の書類も取り消す。SPLL番号は欠番として残る）',kind:'button',role:'OPERATIONS',danger:true,
+    why: pre.includes(c.cs) ? '' : '許諾が有効になる前の申込だけが対象です'});
+  return L;
+}
+
+/* ===== 描画 ===== */
+function counts(){
+  const n = {}; Object.keys(CS).forEach(k=>n[k]=0);
+  CASES.forEach(c=>n[c.cs]++);
+  n.action = CASES.filter(needsAction).length;
+  n.approval = CASES.filter(c=>c.req).length;
+  n.all = CASES.length;
+  return n;
+}
+function renderBoard(){
+  const n = counts();
+  const groups = {};
+  Object.entries(CS).forEach(([k,v])=>{ (groups[v.g]=groups[v.g]||[]).push(k); });
+  const row = (key,label,num,need) => `<button class="brow${S.filter===key?' on':''}${need&&num?' need':''}${!num?' zero':''}" data-f="${key}" type="button"><span class="flag"></span><span class="lab">${label}</span><span class="n">${num}</span></button>`;
+  let h = `<div class="bgroup"><h3>表示</h3>${row('action','要対応',n.action,true)}${row('all','すべて',n.all,false)}</div><div class="bsep"></div>`;
+  Object.entries(groups).forEach(([g,keys])=>{
+    h += `<div class="bgroup"><h3>${g}</h3>${keys.map(k=>row(k,CS[k].l,n[k],CS[k].need)).join('')}</div>`;
+  });
+  h += `<div class="bsep"></div><div class="bgroup"><h3>状態以外の要対応</h3>${row('approval','承認待ちの申請',n.approval,true)}${row('overdue','後払いの支払期限超過',CASES.filter(c=>c.ps==='OVERDUE').length,true)}${row('unmatched','未照合の入金',UNMATCHED.length,true)}<button class="brow need" type="button" data-f="mail"><span class="flag"></span><span class="lab">メール送信失敗</span><span class="n">1</span></button><button class="brow zero" type="button" data-f="audit"><span class="flag"></span><span class="lab">整合性エラー</span><span class="n">0</span></button></div>`;
+  $('#board').innerHTML = h;
+  $('#attnBtn').textContent = '要対応 ' + n.action;
+}
+function visible(){
+  const q = S.q.trim();
+  return CASES.filter(c=>{
+    if(S.filter==='action' && !needsAction(c)) return false;
+    if(S.filter==='approval' && !c.req) return false;
+    if(S.filter==='overdue' && c.ps!=='OVERDUE') return false;
+    if(S.filter==='unmatched') return false;
+    if(CS[S.filter] && c.cs!==S.filter) return false;
+    if(['mail','audit'].includes(S.filter)) return false;
+    if(q){ const hay = [c.id,c.party,c.circle].concat(c.works.map(w=>W(w).name)).join(' '); if(!hay.includes(q)) return false; }
+    return true;
+  });
+}
+function renderList(){
+  const titles = {action:'要対応',all:'すべての案件',approval:'承認待ちの申請',overdue:'後払いの支払期限超過',unmatched:'未照合の入金',mail:'メール送信失敗',audit:'整合性エラー'};
+  const v = visible();
+  $('#listTitle').textContent = (titles[S.filter] || CS[S.filter].l) + '（' + v.length + '件）';
+  let h = `<div class="r h"><span>SPLL番号</span><span>契約者</span><span>対象原作</span><span>現在地</span><span>契 別 入 審 認</span><span style="text-align:right">更新</span></div>`;
+  if(S.filter==='mail') h += `<div class="empty">締結直後のご案内（SPLL-202611-0125）が3回失敗しました。宛先：creator125@example.com<br>→ モックでは一覧のみ。本番は「送信済みにする」「再送」を置く</div>`;
+  else if(S.filter==='unmatched') h += UNMATCHED.length ? UNMATCHED.map(u=>`<div class="r" style="cursor:default"><span class="mono">${esc(u.date)}</span><span class="who2"><b>${esc(u.name)}</b><span>${esc(u.why)}</span></span><span class="wk mono">${u.amount.toLocaleString()}円</span><span></span><span></span><span></span></div>`).join('') : `<div class="empty">未照合の入金はありません。入金CSVを取り込むと、照合できなかった行がここに残ります</div>`;
+  else if(!v.length) h += `<div class="empty">該当する案件はありません</div>`;
+  v.forEach(c=>{
+    h += `<button type="button" class="r${S.sel===c.id?' sel':''}" data-id="${c.id}">
+      <span class="idc mono">${c.id.replace('SPLL-','')}</span>
+      <span class="who2"><b>${esc(c.party)}</b><span>${esc(c.circle||'—')}</span></span>
+      <span class="wk">${c.works.length}作品：${esc(c.works.map(w=>W(w).name).join('、'))}</span>
+      <span>${pill(CS[c.cs].l,CS[c.cs].c)}${c.req?' <span class="tag appr" style="white-space:nowrap">申請中</span>':''}</span>
+      <span class="axes">${ax(AG,PARTS[c.pid].st,'利用許諾契約')}${ax(CT,c.ct,'別紙')}${ax(PAY,c.ps,'入金（'+PAY_LABEL[c.pay]+'）')}${ax(RV,c.rv,'審査')}${ax(CE,c.ce,'認証')}</span>
+      <span class="upd mono">${c.updated}</span></button>`;
+  });
+  $('#rows').innerHTML = h;
+}
+function swRow(s,c){
+  const locked = !can(s.role);
+  const off = locked || !!s.why;
+  const tags = (s.appr&&S.twoPerson?`<span class="tag appr">2人で承認</span>`:'') + (s.future?`<span class="tag future">2名承認へ移行予定</span>`:'') + `<span class="tag">${ROLE_LABEL[s.role]}</span>`;
+  let ctl = '';
+  if(s.kind==='toggle') ctl = `<button class="toggle" role="switch" aria-checked="${s.on}" aria-label="${esc(s.t)}" data-sw="${s.key}" ${off?'disabled':''}></button>`;
+  else if(s.kind==='seg') ctl = `<div class="seg" role="group" aria-label="審査判定"><button type="button" data-sw="review" data-v="CLEARED" ${off?'disabled':''}>承認</button><button type="button" data-sw="review" data-v="CORRECTION_REQUIRED" ${off?'disabled':''}>是正</button><button type="button" data-sw="review" data-v="ESCALATED" ${off?'disabled':''}>上申</button></div>`;
+  else if(s.kind==='request'){
+    const label = s.key==='fee' ? (s.on?'復帰を申請':'停止を申請') : '申請する';
+    ctl = `<button type="button" class="btn" data-sw="${s.key}" ${off||c.req?'disabled':''}>${label}</button>`;
+  }
+  else ctl = `<button type="button" class="btn${s.danger?' danger':(s.key==='send'?' primary':'')}" data-sw="${s.key}" ${off?'disabled':''}>${s.key==='send'?(S.twoPerson?'承認を申請':'承認して送信'):(s.key==='reject'?(S.twoPerson?'承認しないを申請':'承認しない'):'実行')}</button>`;
+  const why = locked ? `<div class="why">${ROLE_LABEL[s.role]}の権限が必要です</div>` : (s.why ? `<div class="why">${esc(s.why)}</div>` : '');
+  const pv = s.extra==='preview' ? `<div class="d"><button type="button" class="btn" data-preview="${c.id}" style="padding:3px 10px;font-size:12px">別紙プレビュー</button></div>` : '';
+  return `<div class="sw${off?' off':''}${locked?' locked':''}"><div class="t">${esc(s.t)}${tags}</div>${ctl}<div class="d">${esc(s.d)}</div>${why}${pv}</div>`;
+}
+function pendingBlock(c){
+  if(!c.req) return '';
+  const r = c.req, by = USERS.find(u=>u.id===r.by);
+  const kinds = {revoke:'認証の失効',suspend:'一時停止',restore:'再有効化',terminate:'別紙の取消し',endmaster:'利用許諾契約の終了（全別紙）',fee_on:'入金未確認で停止',fee_off:'入金確認による復帰',besshi_approve:'申込を承認して別紙を送る',besshi_reject:'申込を承認しない'};
+  const self = S.twoPerson && r.by===S.actor, canAppr = can('LEGAL_ADMIN') || ((r.kind.startsWith('fee')||r.kind.startsWith('besshi')) && can('OPERATIONS'));
+  let acts = '';
+  if(self) acts = `<span class="muted">申請者本人は承認できません。別の担当者に切り替えて確認してください（右上「操作者」）</span><button class="btn" type="button" data-req="withdraw">取り下げ</button>`;
+  else if(canAppr) acts = `<button class="btn primary" type="button" data-req="approve">承認</button><button class="btn" type="button" data-req="reject">却下</button>`;
+  else acts = `<span class="muted">承認には法務の権限が必要です</span>`;
+  return `<div class="sec"><h3>承認待ちの申請</h3><div class="pend"><div class="grow"><b>${kinds[r.kind]}</b>${r.reason?'（理由：'+esc(REASONS[r.reason]||r.reason)+'）':''}<br><span class="muted">${esc(r.text)}／申請：${esc(by.name)}・${r.at}</span></div>${acts}</div></div>`;
+}
+function renderDetail(){
+  const el = $('#detail');
+  const c = CASES.find(x=>x.id===S.sel);
+  if(!c){ el.innerHTML = `<div class="dempty">左の一覧から案件を選ぶと、ここに状態とステータススイッチが出ます。</div>`; return; }
+  const sw = switches(c);
+  const grp = (g,title) => { const xs = sw.filter(s=>s.grp===g); return xs.length?`<div style="margin-top:4px"><div class="muted" style="font-size:11.5px;margin:6px 0 2px">${title}</div>${xs.map(s=>swRow(s,c)).join('')}</div>`:''; };
+  el.innerHTML = `
+  <div class="dhead"><div style="min-width:0"><div class="id">${c.id}</div><h2>${esc(c.party)}${c.circle?'<span class="muted" style="font-size:14px;font-weight:400">／'+esc(c.circle)+'</span>':''}</h2>
+    <div class="chips">${pill(CS[c.cs].l,CS[c.cs].c)}<span class="tag">${esc(c.usage)}</span><span class="tag">${esc(c.route)}</span><span class="tag">${PAY_LABEL[c.pay]}</span></div></div>
+    <button class="btn close" type="button" id="closeDetail" aria-label="詳細を閉じる">閉じる</button></div>
+  ${c.note?`<div class="sec" style="background:color-mix(in srgb,var(--warn) 8%,transparent)"><h3>確認が必要な点</h3><div style="font-size:13px">${esc(c.note)}</div></div>`:''}
+  ${pendingBlock(c)}
+  <div class="sec"><h3>状態</h3><dl class="states">
+    <dt>現在地</dt><dd>${pill(CS[c.cs].l,CS[c.cs].c)}<span class="code">${c.cs}</span></dd>
+    <dt>利用許諾契約</dt><dd>${ax(AG,PARTS[c.pid].st,'利用許諾契約')} ${AG[PARTS[c.pid].st][0]}<span class="code">${c.pid}</span></dd>
+    <dt>別紙</dt><dd>${ax(CT,c.ct,'別紙')} ${CT[c.ct][0]}<span class="code">${c.ct}</span></dd>
+    <dt>入金</dt><dd>${ax(PAY,c.ps,'入金')} ${PAY[c.ps][0]}<span class="tag">${PAY_LABEL[c.pay]}</span><span class="code">${c.ps}</span></dd>
+    <dt>審査</dt><dd>${ax(RV,c.rv,'審査')} ${RV[c.rv][0]}<span class="code">${c.rv}</span></dd>
+    <dt>認証</dt><dd>${ax(CE,c.ce,'認証')} ${CE[c.ce][0]}${c.reason?'<span class="tag">'+esc(REASONS[c.reason])+'</span>':''}<span class="code">${c.ce}</span></dd>
+  </dl></div>
+  <div class="sec"><h3>ステータススイッチ <span class="muted" style="letter-spacing:0">操作者：${esc(actor().name)}</span></h3>
+    ${grp('contract','申込・締結')}${grp('review','作品審査')}${grp('cert','認証')}${grp('contract2','終了・取消')}
+  </div>
+  <div class="sec"><h3>状態を変えない作業</h3><div class="chips">
+    <button class="btn" type="button" data-op="guide" ${PARTS[c.pid].st==='ACTIVE'?'':'disabled'}>専用ページのリンクを再発行</button>
+    <button class="btn" type="button" data-op="badge" ${c.ce==='ACTIVE'?'':'disabled'}>バッジ生成を再試行</button>
+    <button class="btn" type="button" data-op="code" ${certLive(c.ce)?'':'disabled'}>照合コードを再発行</button>
+    <button class="btn" type="button" data-preview="${c.id}">別紙を表示</button></div></div>
+  <div class="sec"><h3>利用許諾契約</h3><dl class="kv"><dt>契約番号</dt><dd class="mono">${c.pid}</dd><dt>状態</dt><dd>${pill(AG[PARTS[c.pid].st][0],AG[PARTS[c.pid].st][1])} ${PARTS[c.pid].at?'締結 '+PARTS[c.pid].at:''}</dd>
+    <dt>この契約の別紙（SPLL番号）</dt><dd>${CASES.filter(x=>x.pid===c.pid).map(x=>x.id===c.id?`<b class="mono">${x.id.slice(-4)}</b>`:`<button type="button" class="btn" style="padding:0 8px;font-size:12px" data-id="${x.id}">${x.id.slice(-4)}</button>`).join(' ')}</dd></dl></div>
+  <div class="sec"><h3>別紙（許諾作品通知書）</h3><dl class="kv">
+    <dt>CloudSign 送信</dt><dd class="mono">${c.sent||'—'}</dd><dt>同意（本契約に追加）</dt><dd class="mono">${c.agreed||'—'}</dd>
+    <dt>支払方法</dt><dd>${PAY_LABEL[c.pay]}（利用区分「${esc(c.usage)}」）</dd>
+    ${c.pay==='POSTPAID'&&c.due?`<dt>支払期限</dt><dd><span class="mono">${c.due}</span> ${c.ps==='OVERDUE'?'<span class="tag" style="color:var(--warn);border-color:var(--warn)">期限を過ぎて未入金</span>':''}</dd>`:''}
+    ${c.paidAt?`<dt>入金確認</dt><dd class="mono">${c.paidAt}（入金CSV）</dd>`:''}
+    ${expiryOf(c)?`<dt>失効予定日</dt><dd><span class="mono">${expiryOf(c)}</span> ${expiryOf(c)<=addDays(TODAY,7)?'<span class="tag" style="color:var(--warn);border-color:var(--warn)">7日以内に失効</span>':''}<div class="muted" style="font-size:12px">${c.cs==='SIGNING'?'送信から3か月以内に同意がなければ':'追加から3か月以内に入金がなければ'}日次バッチで取り消す</div></dd>`:''}
+  </dl></div>
+  <div class="sec"><h3>対象原作（${c.works.length}作品）</h3><div class="works">${c.works.map((w,i)=>`<div class="work"><span class="no">${i+1}</span><div>${esc(W(w).name)}<small>${esc(W(w).lic)}／${esc(W(w).credit)}</small></div></div>`).join('')}</div></div>
+  <div class="sec"><details class="more"><summary>契約・提出・AI審査の中身</summary><dl class="kv" style="margin-top:10px">
+    <dt>連絡先</dt><dd>${esc(c.email)}</dd><dt>住所</dt><dd class="muted">利用許諾契約書（CloudSign）にだけ記載</dd><dt>利用許諾料</dt><dd>${esc(c.fee)}</dd>
+    <dt>提出物</dt><dd>${c.sub?esc(c.sub.title)+'（第'+c.sub.ver+'版）':'—'}</dd><dt>AI一次審査</dt><dd>${c.sub?esc(c.sub.ai):'—'}</dd></dl></details></div>
+  <div class="sec"><details class="more" open><summary>履歴</summary><div class="tl" style="margin-top:10px">${c.tl.slice().reverse().map(x=>`<div><time>${x.t}</time><span>${esc(x.e)} <span class="muted">— ${esc(x.w)}</span></span></div>`).join('')}</div></details></div>
+  <div class="sec demo"><h3>外部からの出来事を起こす</h3><div class="chips">
+    <button class="btn" type="button" data-demo="agree" ${c.cs==='SIGNING'?'':'disabled'}>別紙に同意された</button>
+    <button class="btn" type="button" data-demo="expire" ${['SIGNING','PAYMENT_PENDING'].includes(c.cs)?'':'disabled'}>3か月が過ぎた（日次バッチ）</button>
+    <button class="btn" type="button" data-demo="submit" ${['AWAITING_SUBMISSION','CORRECTION_REQUIRED','CERTIFIED','SUSPENDED'].includes(c.cs)?'':'disabled'}>作品が提出された</button></div>
+    <div class="muted" style="font-size:12px;margin-top:6px">本番では CloudSign の Webhook・日次バッチ・専用ページの提出が起こす遷移です。流れを試すためだけに置いています。入金は上部の「入金CSVを取り込む」で試せます。</div></div>`;
+}
+function render(){ renderBoard(); renderList(); renderDetail(); }
+
+/* ===== 遷移の適用（本番では admin_applySwitch が既存関数へ振り分ける） ===== */
+function log(c,e,w){ c.tl.push({t:now(),w:w||actor().name,e}); c.updated=now(); }
+function toast(m){ const t=$('#toast'); t.textContent=m; t.hidden=false; clearTimeout(toast.h); toast.h=setTimeout(()=>t.hidden=true,2600); }
+function returnFromCert(c){ // 認証の状態に応じて現在地を戻す（CERTIFICATE_RESTORED の挙動）
+  const byReview = {IN_REVIEW:'REVIEWING',PENDING:'REVIEWING',CORRECTION_REQUIRED:'CORRECTION_REQUIRED',ESCALATED:'MANUAL_REVIEW'};
+  if(['CERTIFIED','SUSPENDED','TERMINATED'].includes(c.cs)) c.cs = byReview[c.rv] || 'CERTIFIED';
+}
+const APPLY = {
+  send(c,w){ c.ct='SIGNING'; c.cs='SIGNING'; c.sent=TODAY; c.note='';
+    log(c,`申込を承認 → 別紙を作成し CloudSign API で送信（${c.works.length}作品・${pageCount(c.works.length)}ページ・同意期限 ${addMonths(TODAY,3)}）`, w==='system'?'system':undefined); return '承認しました。別紙を CloudSign で送信し、同意待ちです'; },
+  confirm(c,f){ c.note=''; afterAgree(c); log(c,'条件確認済み：'+f.text); return c.pay==='PREPAID' ? '別紙を有効にしました。入金待ちです' : '別紙を有効にしました。提出待ちです'; },
+  review(c,f){
+    if(f.v==='CLEARED'){
+      c.rv='CLEARED';
+      if(c.ce==='NOT_ISSUED'){ c.ce='ACTIVE'; c.cs='CERTIFIED'; log(c,'人手審査：承認 → 認証を発行、バッジ生成ジョブを登録'); return '承認しました。認証を発行しました'; }
+      c.cs = c.ce==='ACTIVE' ? 'CERTIFIED' : 'SUSPENDED'; log(c,'人手審査：承認（再審査）'); return '承認しました';
+    }
+    if(f.v==='CORRECTION_REQUIRED'){ c.rv='CORRECTION_REQUIRED'; c.cs='CORRECTION_REQUIRED'; log(c,'人手審査：是正を依頼 — '+f.text); return '是正を依頼しました'; }
+    c.rv='ESCALATED'; c.cs='MANUAL_REVIEW'; log(c,'人手審査：上申 — '+f.text); return '上申しました';
+  },
+  fee(c,f){
+    if(c.ce==='ACTIVE'){ c.ce='SUSPENDED'; c.reason='FEE_PAYMENT_UNCONFIRMED'; if(c.cs==='CERTIFIED') c.cs='SUSPENDED'; log(c,'入金未確認で停止 — '+(f.text||'')); return '認証を停止しました（入金未確認）'; }
+    c.ce='ACTIVE'; c.reason=''; returnFromCert(c); log(c,'入金を確認し復帰 — '+(f.text||'')); return '認証を復帰しました';
+  },
+  cancel(c,f){ c.cs='CANCELLED'; log(c,'申込取消 — '+f.text); return '申込を取り消しました'; },
+  reject(c,f){ c.cs='CANCELLED'; c.note=''; log(c,'承認しない（差し戻し）— '+f.text+'（理由をクリエーターへメール）'); return '承認しませんでした。理由をクリエーターへ知らせます'; }
+};
+/** 別紙が本契約に追加された後の行き先：前払いは入金待ち、後払いはすぐ提出待ち */
+function afterAgree(c){
+  c.ct='SIGNED';
+  if(c.pay==='PREPAID'){ c.cs='PAYMENT_PENDING'; c.ps='UNPAID'; }
+  else { c.cs='AWAITING_SUBMISSION'; c.rv='AWAITING_SUBMISSION'; c.ps='UNPAID'; c.due=c.due||addDays(TODAY,90); }
+}
+function applyRequest(c){
+  const r = c.req; const ap = actor().name;
+  if(r.kind==='revoke'){ c.ce='REVOKED'; c.cs='TERMINATED'; log(c,`認証を失効（承認：${ap}）`); }
+  else if(r.kind==='suspend'){ c.ce='SUSPENDED'; c.reason=r.reason; if(c.cs==='CERTIFIED') c.cs='SUSPENDED'; log(c,`一時停止（承認：${ap}）`); }
+  else if(r.kind==='restore'){ c.ce='ACTIVE'; c.reason=''; returnFromCert(c); log(c,`再有効化（承認：${ap}）`); }
+  else if(r.kind==='terminate'){ c.cs='TERMINATED'; c.ct='TERMINATED'; if(c.ce!=='NOT_ISSUED') c.ce='TERMINATED'; log(c,`別紙を取消し（承認：${ap}）`); }
+  else if(r.kind==='endmaster'){
+    PARTS[c.pid].st='TERMINATED';
+    CASES.filter(x=>x.pid===c.pid).forEach(x=>{
+      if(['TERMINATED','CANCELLED'].includes(x.cs)) return;
+      if(x.ct==='SIGNED'){ x.ct='TERMINATED'; x.cs='TERMINATED'; if(x.ce!=='NOT_ISSUED') x.ce='TERMINATED'; }
+      else x.cs='CANCELLED';
+      log(x,`利用許諾契約の終了に伴い終了（承認：${ap}）`);
+    });
+  }
+  else if(r.kind==='fee_on'){ c.ce='SUSPENDED'; c.reason='FEE_PAYMENT_UNCONFIRMED'; if(c.cs==='CERTIFIED') c.cs='SUSPENDED'; log(c,`入金未確認で停止（承認：${ap}）`); }
+  else if(r.kind==='besshi_approve'){ APPLY.send(c); log(c,`（申請：${USERS.find(u=>u.id===r.by).name}／承認：${ap}${S.twoPerson?'':'・ワンオペ'}）`); }
+  else if(r.kind==='besshi_reject'){ APPLY.reject(c,{text:r.text}); log(c,`（申請：${USERS.find(u=>u.id===r.by).name}／承認：${ap}）`); }
+  else if(r.kind==='fee_off'){ c.ce='ACTIVE'; c.reason=''; returnFromCert(c); log(c,`入金確認で復帰（承認：${ap}）`); }
+  c.req = null;
+}
+
+/* ===== 確認ダイアログ（ページ内） ===== */
+function dialog(o){
+  const L = $('#layer');
+  const reasonSel = o.reasons ? `<label for="dlgReason">理由</label><select id="dlgReason">${o.reasons.map(k=>`<option value="${k}">${REASONS[k]}</option>`).join('')}</select><div style="height:10px"></div>` : '';
+  L.innerHTML = `<div class="scrim top" data-close="1"></div><div class="modal" role="dialog" aria-modal="true" aria-labelledby="dlgT">
+    <h3 id="dlgT">${esc(o.title)}</h3><p>${esc(o.body)}</p>${reasonSel}
+    ${o.input?`<label for="dlgText">${esc(o.input)}${o.required?'（必須）':''}</label><textarea id="dlgText"></textarea>`:''}
+    <div class="err" id="dlgErr"></div>
+    <div class="acts"><button class="btn" type="button" data-close="1">やめる</button><button class="btn ${o.danger?'danger':'primary'}" type="button" id="dlgOk">${esc(o.ok||'実行')}</button></div></div>`;
+  const t = $('#dlgText'); (t||$('#dlgOk')).focus();
+  $('#dlgOk').onclick = () => {
+    const text = t ? t.value.trim() : '';
+    if(o.required && !text){ $('#dlgErr').textContent = o.input + 'を入力してください'; return; }
+    const reason = $('#dlgReason') ? $('#dlgReason').value : '';
+    L.innerHTML=''; o.done({text,reason});
+  };
+}
+
+/** 申請を出す。ワンオペ（既定）なら同じ担当者がそのまま承認まで通す。2人体制なら別の担当者の承認を待つ */
+function submitReq(c,req,label){
+  c.req = Object.assign({by:S.actor,at:now()},req);
+  log(c,'申請：'+label);
+  if(!S.twoPerson){ applyRequest(c); render(); toast('実行しました（ワンオペ：申請と承認を同じ担当者が記録）'); return; }
+  render(); toast('申請しました。別の担当者の承認待ちです');
+}
+function onSwitch(key,val){
+  const c = CASES.find(x=>x.id===S.sel); const s = switches(c).find(x=>x.key===key);
+  if(!s || s.why || !can(s.role)) return;
+  const run = f => { const m = APPLY[key](c,Object.assign({v:val},f)); render(); toast(m); };
+  if(key==='send') return openPreview(c,{send:true});
+  if(key==='reject') return dialog({title: S.twoPerson?'「承認しない」を申請する':'承認しない（差し戻し）',body: S.twoPerson?`${c.id} の申込を承認せず取り消すことを申請します。別の担当者が承認した時点で取り消し、理由をクリエーターへメールで知らせます。`:`${c.id} の申込を承認せず、取り消します。理由はクリエーターへメールで知らせます。`,input:'承認しない理由',required:true,ok:S.twoPerson?'申請する':'承認しない',danger:true,done:f=>submitReq(c,{kind:'besshi_reject',reason:'',text:f.text},'承認しない — '+f.text)});
+  if(key==='confirm') return dialog({title:'条件を確認して別紙を有効にする',body:`${c.id} を${c.pay==='PREPAID'?'入金待ち':'提出待ち'}へ進めます。確認した内容を残してください。`,input:'確認メモ',required:true,ok:'有効にする',done:run});
+  if(key==='review'){
+    if(val==='CLEARED') return dialog({title:'審査を承認する',body:'承認すると認証を発行し、バッジ生成ジョブを登録します。審査完了のメールが送られます。',input:'審査コメント（任意）',ok:'承認する',done:run});
+    return dialog({title: val==='ESCALATED'?'上申する':'是正を依頼する',body: val==='ESCALATED'?'個別確認（法務）へ回します。':'クリエーターへ是正内容を伝えます。',input: val==='ESCALATED'?'上申の理由':'是正してほしい内容',required:true,ok:val==='ESCALATED'?'上申する':'是正を依頼する',done:run});
+  }
+  if(key==='fee'){
+    if(s.kind==='toggle') return dialog({title: s.on?'入金を確認して復帰する':'入金未確認で停止する',body: s.on?'認証を有効に戻し、バッジの配布を再開します。':'認証を停止します。停止中はバッジを配布しません。',input:'メモ（任意）',ok:s.on?'復帰する':'停止する',danger:!s.on,done:run});
+    return dialog({title: s.on?'復帰を申請する':'停止を申請する',body:'2人体制：別の担当者が承認した時点で切り替わります。',input:'申請の内容',required:true,ok:'申請する',done:f=>submitReq(c,{kind:s.on?'fee_off':'fee_on',reason:'FEE_PAYMENT_UNCONFIRMED',text:f.text},s.on?'入金確認で復帰':'入金未確認で停止')});
+  }
+  if(['suspend','revoke','terminate','endmaster'].includes(key)){
+    const kind = key==='suspend' ? s.mode : key;
+    const titles = {suspend:'一時停止を申請する',restore:'再有効化を申請する',revoke:'失効を申請する',terminate:'別紙の取消しを申請する',endmaster:'利用許諾契約の終了を申請する'};
+    return dialog({title: S.twoPerson?titles[kind]:titles[kind].replace('を申請する','する'),body: S.twoPerson?'別の担当者（法務）が承認した時点で切り替わります。':'ワンオペ：申請と承認を同じ担当者が記録し、すぐに切り替わります。',reasons: kind==='restore'?null:['GUIDELINE_REVIEW','RIGHTS_CLAIM','OTHER'],input:'申請の内容',required:true,ok:S.twoPerson?'申請する':'実行する',danger:kind!=='restore',
+      done:f=>submitReq(c,{kind,reason:f.reason||'OTHER',text:f.text},titles[kind].replace('を申請する',''))});
+  }
+  if(key==='cancel') return dialog({title:'申込を取り消す',body:`${c.id} を取消にします。元には戻せません。`,input:'取消の理由',required:true,ok:'取り消す',danger:true,done:run});
+}
+
+/* ===== 契約書プレビュー（CloudSign API 送付用PDF） ===== */
+const FIRST_ROWS = 9, NEXT_ROWS = 30;
+function pageCount(n){ return 1 + (n>FIRST_ROWS ? Math.ceil((n-FIRST_ROWS)/NEXT_ROWS) : 0) + 1; }
+function hash(s){ let h=0x811c9dc5; for(let i=0;i<s.length;i++){ h^=s.charCodeAt(i); h=Math.imul(h,0x01000193)>>>0; } return h.toString(16).padStart(8,'0'); }
+function openPreview(c,opt){
+  const P = {n:0, send:!!(opt&&opt.send)};
+  const works = () => {
+    if(!P.n) return c.works.map(W);
+    return Array.from({length:P.n},(_,i)=> i<c.works.length ? W(c.works[i]) : {name:`（試験用）原作 第${i+1}号`,lic:'試験用権利者 '+(i%4+1),credit:`©試験用権利者 ${i%4+1}`});
+  };
+  const draw = () => {
+    const ws = works(); const total = pageCount(ws.length);
+    const h = hash(c.id+'|'+ws.map(w=>w.name).join('|'));
+    const foot = p => `<div class="foot"><span>${c.id}・条件ハッシュ ${h}</span><span>${p} / ${total}</span></div>`;
+    const wrow = (w,i) => `<tr><td>${i+1}</td><td>${esc(w.name)}</td><td>${esc(w.lic)}</td><td>${esc(w.credit)}</td></tr>`;
+    const thead = `<tr><th>No.</th><th>対象原作</th><th>権利者（ライセンサー）</th><th>権利表記</th></tr>`;
+    let pages = `<div class="sheet"><h1>SPLL利用許諾契約　別紙（許諾作品通知書）</h1>
+      <p>SPLL事業TRPG事務局代表法人株式会社アークライトは、各ライセンサーを代表して、契約番号 ${c.pid} の SPLL利用許諾契約（本契約）第3条に基づき、利用者の申込みについて、次の対象原作及び条件による許諾を本契約に追加することを提案します。利用者が電子契約システム上で同意した時点で、本別紙は本契約に追加されます。</p>
+      <h2>許諾の条件</h2><table>
+      <tr><th>SPLL番号</th><td>${c.id}</td></tr><tr><th>契約番号</th><td>${c.pid}</td></tr><tr><th>利用者</th><td>${esc(c.party)}${c.circle?'（'+esc(c.circle)+'）':''}</td></tr>
+      <tr><th>二次創作物の名称（予定）</th><td>${esc(c.sub?c.sub.title:'（申込時に入力）')}</td></tr><tr><th>対象原作</th><td>下表のとおり（全${ws.length}件）</td></tr><tr><th>利用区分</th><td>${esc(c.usage)}</td></tr>
+      <tr><th>利用許諾料</th><td>${esc(c.fee)}</td></tr><tr><th>支払方法</th><td>${PAY_LABEL[c.pay]}（利用区分により料金表で定める）</td></tr><tr><th>支払期限</th><td>${c.pay==='PREPAID'?'本別紙の追加から3か月以内（入金確認で許諾が有効）':'各四半期の末日から30日以内（利用報告に基づき算定）'}。振込先は利用許諾契約書第6条</td></tr></table>
+      <h2>対象原作</h2><table class="wt">${thead}${ws.slice(0,FIRST_ROWS).map(wrow).join('')}</table>
+      ${ws.length>FIRST_ROWS?`<p style="margin-top:4px">（次ページへ続く）</p>`:''}${foot(1)}</div>`;
+    let p = 2;
+    for(let i=FIRST_ROWS;i<ws.length;i+=NEXT_ROWS){
+      pages += `<div class="sheet"><h2>対象原作（続き）</h2><table class="wt">${thead}${ws.slice(i,i+NEXT_ROWS).map((w,k)=>wrow(w,i+k)).join('')}</table>${foot(p++)}</div>`;
+    }
+    pages += `<div class="sheet"><h2>確認事項</h2><p>1. 本別紙は、利用者が電子契約システム上で同意した時点で本契約に追加されます。送信から3か月以内に同意がない場合、本別紙は効力を失います（利用許諾契約書第3条）。</p>
+      <p>2. 前払いの場合、許諾は入金確認の時点で効力を生じます。追加から3か月以内に入金がなければ本別紙は効力を失います。後払いの場合、許諾は追加の時点で効力を生じます（同第6条）。</p>
+      <p>3. 二次創作物は、許諾の効力が生じた後に提出し、審査を受けてください。認証及び認証バッジは審査で承認された後に発行されます（同第8条第5項）。</p>
+      <p>4. 利用許諾契約が終了した場合、本別紙に基づく許諾も同時に終了します（同第12条第3項）。</p>
+      <p style="color:#777">共通条件（禁止事項・解除など）は利用許諾契約書に記載。本別紙には載せない。</p>${foot(p)}</div>`;
+    L.querySelector('.pages').innerHTML = pages;
+    L.querySelector('#pvStat').innerHTML = `<b>${ws.length}</b>作品・<b>${total}</b>ページ`;
+    L.querySelectorAll('[data-n]').forEach(b=>b.setAttribute('aria-pressed', String(+b.dataset.n===P.n)));
+  };
+  const L = $('#layer');
+  const canSend = P.send && ['APPROVAL_PENDING','MANUAL_REVIEW'].includes(c.cs) && !c.req && can('OPERATIONS');
+  L.innerHTML = `<div class="pv" role="dialog" aria-modal="true" aria-labelledby="pvT">
+    <div class="ptop"><h2 id="pvT">別紙（許諾作品通知書）プレビュー</h2><span class="mono muted">${c.id}</span><span id="pvStat" class="muted"></span>
+      <span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">${canSend?`<button class="btn primary" type="button" id="pvSend">${S.twoPerson?'この内容で承認を申請する':'この内容で承認して CloudSign へ送信'}</button>`:''}<button class="btn" type="button" id="pvClose">閉じる</button></span></div>
+    <div class="pbody"><div class="pages"></div>
+      <div class="side">
+        <div><b>作品数を変えて試す</b><div class="seg" style="margin-top:6px"><button type="button" data-n="0">実データ</button><button type="button" data-n="12">12</button><button type="button" data-n="40">40</button><button type="button" data-n="100">100</button></div>
+          <div class="muted" style="font-size:12px;margin-top:6px">別表はページをまたいで伸びます。別紙は SPLL が台帳から作って CloudSign API で送るので、FORM の URL 長やテンプレートの欄の大きさに縛られません。</div></div>
+        <div><b>許諾が有効になるまで</b><div class="flow" style="margin-top:6px">
+          <div><b>0</b>利用許諾契約は formrun → CloudSign で締結済み</div>
+          <div><b>1</b>専用ページ（トークン式）で作品を選んで申込 → 承認待ち</div>
+          <div><b>1'</b>${S.twoPerson?'担当者Aが確認して申請 → 別の担当者Bが承認':'事務局がこの画面で確認して承認（ワンオペ）'}</div>
+          <div><b>2</b>台帳の条件 → 別紙PDF（契約番号入り）</div>
+          <div><b>3</b>CloudSign API で送信 → 同意で本契約に追加</div>
+          <div><b>4</b>前払い：入金CSVで確認 → 有効／後払い：すぐ有効</div>
+          <div><b>5</b>提出 → 審査で承認 → 認証・バッジ</div></div></div>
+        <div class="muted" style="font-size:12px">同意待ち・入金待ちは3か月で失効。条件照合コードは、同意された書類と台帳が同じであることの確認に使います。</div>
+      </div></div></div>`;
+  L.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{ P.n=+b.dataset.n; draw(); });
+  $('#pvClose').onclick = () => L.innerHTML='';
+  if($('#pvSend')) $('#pvSend').onclick = () => { L.innerHTML=''; submitReq(c,{kind:'besshi_approve',reason:'',text:'別紙・請求書のプレビューで内容を確認'},'申込を承認して別紙を送る'); if(!S.twoPerson) toast('承認しました。別紙を CloudSign で送信し、同意待ちです'); };
+  draw(); $('#pvClose').focus();
+}
+
+/* ===== 入金CSVの取込（S11）：取込 → 照合結果の確認 → 反映 ===== */
+function sampleCsv(){
+  const open = CASES.filter(c=>['UNPAID','OVERDUE'].includes(c.ps) && c.cs!=='HOLD').sort((x,y)=>(y.cs==='PAYMENT_PENDING')-(x.cs==='PAYMENT_PENDING'));
+  const rows = ['日付,金額,振込名義'];
+  open.slice(0,3).forEach((c,i)=>rows.push(`2026-11-1${i+4},${c.amount},${c.id.replace(/\D/g,'')} ${c.party.replace(' ','')}`));
+  rows.push('2026-11-16,16500,ﾔﾏﾓﾄ ﾀﾛｳ');
+  if(open[0]) rows.push(`2026-11-16,${open[0].amount+1000},${open[0].id.replace(/\D/g,'')} ${open[0].party.replace(' ','')}`);
+  return rows.join('\n');
+}
+function matchCsv(text){
+  return text.trim().split(/\r?\n/).slice(1).filter(Boolean).map(line=>{
+    const [date,amt,name] = line.split(','); const amount = +amt; const key = hash(line);
+    const m = String(name||'').match(/^(\d{10})/); const c = m ? CASES.find(x=>x.id.replace(/\D/g,'')===m[1]) : null;
+    let st='ok', why='';
+    if(IMPORTED.has(key)){ st='dup'; why='取込済みの行（二重反映しない）'; }
+    else if(!c){ st='ng'; why='振込名義に SPLL番号がない'; }
+    else if(!['UNPAID','OVERDUE'].includes(c.ps)){ st='ng'; why='この案件は入金待ちではない'; }
+    else if(c.cs==='HOLD'){ st='ng'; why='条件不一致の確認中（確認後に反映）'; }
+    else if(amount!==c.amount){ st='ng'; why=`金額が合わない（請求 ${c.amount.toLocaleString()}円）`; }
+    else why = c.pay==='PREPAID' ? '前払い：入金待ち → 提出待ち' : (c.ps==='OVERDUE'?'後払い：期限超過分の入金（認証の復帰は S4 で）':'後払い：入金を記録');
+    return {date,amount,name,key,c,st,why};
+  });
+}
+function openCsv(){
+  if(!can('OPERATIONS')){ toast('入金CSVの取込には運用の権限が必要です'); return; }
+  const L = $('#layer');
+  L.innerHTML = `<div class="scrim" data-close="1"></div><div class="drawer" role="dialog" aria-modal="true" aria-labelledby="csvT">
+    <div class="dtop"><h2 id="csvT">入金CSVを取り込む</h2><button class="btn" type="button" data-close="1" style="margin-left:auto">閉じる</button></div>
+    <div class="dbody">
+      <div class="card"><h4>1. CSVを貼り付ける（モックではサンプルを入れてあります）</h4>
+        <label for="csvText" class="muted" style="font-size:12px">列：日付,金額,振込名義（振込名義の先頭に SPLL番号の数字10桁。例：2026110131）</label>
+        <textarea id="csvText" style="width:100%;min-height:130px;border:1px solid var(--line);border-radius:8px;padding:8px;background:var(--sunk);font-family:var(--f-mono);font-size:12.5px">${esc(sampleCsv())}</textarea>
+        <div style="margin-top:8px"><button class="btn primary" type="button" id="csvMatch">照合する</button></div></div>
+      <div class="card" id="csvResult"><h4>2. 照合結果</h4><div class="muted" style="font-size:13px">「照合する」を押すと、ここに行ごとの結果が出ます。</div></div>
+    </div></div>`;
+  $('#csvMatch').onclick = () => {
+    const rows = matchCsv($('#csvText').value);
+    const okN = rows.filter(r=>r.st==='ok').length;
+    $('#csvResult').innerHTML = `<h4>2. 照合結果（反映できる行 ${okN} / ${rows.length}）</h4><div class="tbl"><table><thead><tr><th>日付</th><th>金額</th><th>振込名義</th><th>結果</th></tr></thead><tbody>
+      ${rows.map(r=>`<tr><td class="mono">${esc(r.date)}</td><td class="mono">${r.amount.toLocaleString()}</td><td>${esc(r.name)}${r.c?'<br><span class="muted mono" style="font-size:11.5px">'+r.c.id+'</span>':''}</td><td>${r.st==='ok'?pill('反映する','ok'):(r.st==='dup'?pill('スキップ','idle'):pill('未照合','warn'))}<div class="muted" style="font-size:12px">${esc(r.why)}</div></td></tr>`).join('')}
+      </tbody></table></div><div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" id="csvApply" ${okN?'':'disabled'}>${okN}件を反映する</button><span class="muted" style="font-size:12px;align-self:center">未照合の行は「未照合の入金」に残ります</span></div>`;
+    $('#csvApply').onclick = () => {
+      rows.forEach(r=>{
+        if(r.st==='ok'){ const c=r.c; IMPORTED.add(r.key); c.ps='PAID'; c.paidAt=r.date;
+          if(c.cs==='PAYMENT_PENDING'){ c.cs='AWAITING_SUBMISSION'; c.rv='AWAITING_SUBMISSION'; log(c,'入金CSV：入金を確認 → 許諾が有効（提出待ち）'); }
+          else log(c,'入金CSV：入金を記録'+(c.ce==='SUSPENDED'&&c.reason==='FEE_PAYMENT_UNCONFIRMED'?'（認証の復帰は S4 で）':'')); }
+        else if(r.st==='ng'){ IMPORTED.add(r.key); UNMATCHED.push({date:r.date,amount:r.amount,name:r.name,why:r.why}); }
+      });
+      L.innerHTML=''; render(); toast(`${okN}件を反映しました。未照合 ${rows.filter(r=>r.st==='ng').length}件は要対応に残しました`);
+    };
+  };
+}
+
+/* ===== 設定・事務局運営（別パネル） ===== */
+function openSettings(){
+  const L = $('#layer');
+  const tab = S.settingsTab;
+  const settings = `
+    <div class="card"><h4>運用ルール</h4>
+      <div class="setrow"><span>承認の体制：承認にあたる操作に、申請者とは別の担当者の承認を要する（2人体制）</span>
+        <button class="toggle" role="switch" id="twoPerson" aria-checked="${S.twoPerson}" aria-label="2人体制"></button>
+        <small>オフ（既定・ワンオペ）：1人で申請から承認まで通せる。申請と承認の記録は残る。オン：申請 → 別の担当者が承認。対象は別紙の承認・承認しない、入金未確認での停止・復帰、一時停止・失効・再有効化、別紙の取消し、契約の終了。Config <code>APPROVAL_MODE</code>（SINGLE／TWO_PERSON）</small></div></div>
+    <div class="card"><h4>利用許諾料の分配</h4>
+      <div class="setrow"><span>事務局手数料（分配の前に差し引く）</span>
+        <span style="display:flex;gap:6px;align-items:center"><input id="feePct" type="number" min="0" max="100" step="1" value="${S.feePct}" style="width:72px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--sunk)" aria-label="事務局手数料（%）">%
+        <button class="btn" type="button" id="feePctSave">保存</button></span>
+        <small>既定50%。例：16,500円（税込）→ 税抜15,000円 → 手数料${S.feePct}%＝${Math.floor(15000*S.feePct/100).toLocaleString()}円 → 残り${(15000-Math.floor(15000*S.feePct/100)).toLocaleString()}円を原作の数で等分（2作品なら${Math.floor((15000-Math.floor(15000*S.feePct/100))/2).toLocaleString()}円ずつ）。変更は以後の入金から効く</small></div>
+      <div class="setrow"><span>分ける金額</span><span class="muted">税抜</span><small>税込にも変えられる</small></div>
+      <div class="setrow"><span>割り切れない端数</span><span class="muted">先頭の原作へ</span><small>事務局に残す設定にもできる</small></div></div>
+    <div class="card"><h4>契約書と支払い</h4>
+      <div class="setrow"><span>利用許諾契約書</span><span class="muted">v5.0・formrun → CloudSign</span><small>クラウドサインのテンプレートに登録する固定文面。差込は当事者欄だけ。当事者表記は「SPLL事業TRPG事務局代表法人株式会社アークライト」（各パートナーを代表）</small></div>
+      <div class="setrow"><span>別紙（許諾作品通知書）</span><span class="muted">v1.0・CloudSign API</span><small>専用ページの申込みから台帳で生成し、CloudSign API で送信。同意で本契約に追加。対象原作の表は作品数に応じて行が増えます</small></div>
+      <div class="setrow"><span>支払方法（利用区分ごと）</span><span class="muted">商品販売＝前払い／電子配信＝後払い</span><small>料金表の列で決める。前払いは入金確認で許諾が有効、後払いは同意の時点で有効</small></div>
+      <div class="setrow"><span>期限</span><span class="muted">同意待ち・入金待ち 3か月</span><small>過ぎたら日次バッチで取消（同意待ちは CloudSign の書類も取り消す）</small></div>
+      <div class="setrow"><span>入金CSV</span><span class="muted">日付・金額・振込名義</span><small>振込名義の先頭の SPLL番号と金額で照合。照合できない行は「未照合の入金」に残す</small></div>
+      <div class="setrow"><span>接続先</span><span>${pill('サンドボックス','info')}</span><small>Client ID は ScriptProperties に保存（画面には出しません）</small></div>
+      <div class="setrow"><span>接続テスト</span><button class="btn" type="button" onclick="toast('モック：接続テストは本番で実行します')">実行</button></div></div>
+    <div class="card"><h4>その他の設定</h4>
+      ${[['法務文書（同意文・ガイドライン・規約）','公開版 3件'],['原作マスタ','7件公開'],['料金表','定額・売上連動'],['手続き案内・案内メール','4種'],['AI 一次審査（Vertex AI）','接続済'],['管理者とロール','4名']].map(([a,b])=>`<div class="setrow"><span>${a}</span><span class="muted">${b}</span></div>`).join('')}
+    </div>`;
+  const office = `
+    <div class="card"><h4>次回の事務局会議</h4><div class="kv"><dt>日時</dt><dd>11/26（水）14:00</dd><dt>議案</dt><dd>2件（下記）</dd><dt>出欠</dt><dd>4名中3名回答</dd></div></div>
+    <div class="card"><h4>議案と議決</h4><div class="tbl"><table><thead><tr><th>議案</th><th>状態</th><th>賛成／反対</th></tr></thead><tbody>
+      <tr><td>原作「夢見る機械の国」のカードゲーム化を利用区分に加える</td><td>${pill('審議中','info')}</td><td class="mono">2 / 0</td></tr>
+      <tr><td>売上連動の料率を 8% → 7% に改定</td><td>${pill('可決','ok')}</td><td class="mono">4 / 0</td></tr></tbody></table></div></div>
+    <div class="card"><h4>利用報告と精算</h4><div class="tbl"><table><thead><tr><th>対象月</th><th>報告</th><th>精算</th></tr></thead><tbody>
+      <tr><td class="mono">2026-10</td><td>12件</td><td>${pill('集計中','warn')}</td></tr>
+      <tr><td class="mono">2026-09</td><td>9件</td><td>${pill('確定','ok')}</td></tr></tbody></table></div>
+      <div class="muted" style="font-size:12px;margin-top:8px">請求書の発行と権利者への配分は経理の運用。SPLL は入金CSVで入金の有無を確認し、ここでは報告の集計と精算の確定を扱います。</div></div>`;
+  L.innerHTML = `<div class="scrim" data-close="1"></div><div class="drawer" role="dialog" aria-modal="true" aria-labelledby="dwT">
+    <div class="dtop"><h2 id="dwT">設定・事務局運営</h2><div class="tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="${tab==='settings'}" data-tab="settings">設定</button>
+      <button type="button" role="tab" aria-selected="${tab==='office'}" data-tab="office">事務局運営</button></div>
+      <button class="btn" type="button" data-close="1" style="margin-left:auto">閉じる</button></div>
+    <div class="dbody">${tab==='settings'?settings:office}</div></div>`;
+  L.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{ S.settingsTab=b.dataset.tab; openSettings(); });
+  const fs = $('#feePctSave'); if(fs) fs.onclick = () => {
+    if(!can('LEGAL_ADMIN')){ toast('事務局手数料の変更には法務の権限が必要です'); return; }
+    const v = Number($('#feePct').value);
+    if(!(v>=0 && v<=100)){ toast('0〜100 の数で指定してください'); return; }
+    S.feePct = v; openSettings(); toast('事務局手数料を '+v+'% にしました（以後の入金から適用）');
+  };
+  const tp = $('#twoPerson'); if(tp) tp.onclick = () => { S.twoPerson=!S.twoPerson; tp.setAttribute('aria-checked',S.twoPerson); render(); toast(S.twoPerson?'2人体制に切り替えました':'ワンオペに戻しました'); };
+}
+
+/* ===== イベント ===== */
+$('#actor').innerHTML = USERS.map(u=>`<option value="${u.id}">${u.name}</option>`).join('');
+$('#actor').onchange = e => { S.actor=e.target.value; render(); toast('操作者を ' + actor().name + ' に切り替えました'); };
+$('#q').oninput = e => { S.q=e.target.value; if(S.q) S.filter='all'; renderBoard(); renderList(); };
+$('#attnBtn').onclick = () => { S.filter='action'; render(); };
+$('#openSettings').onclick = openSettings;
+$('#csvBtn').onclick = openCsv;
+document.addEventListener('click', e => {
+  const t = e.target.closest('button,[data-close]'); if(!t) return;
+  if(t.dataset.close){ $('#layer').innerHTML=''; return; }
+  if(t.dataset.f){ S.filter=t.dataset.f; renderBoard(); renderList(); return; }
+  if(t.dataset.id){ S.sel=t.dataset.id; renderList(); renderDetail(); $('#detail').classList.remove('closed'); $('#detail').scrollTop=0; return; }
+  if(t.id==='closeDetail'){ $('#detail').classList.add('closed'); return; }
+  if(t.dataset.sw){ onSwitch(t.dataset.sw,t.dataset.v); return; }
+  if(t.dataset.preview){ openPreview(CASES.find(c=>c.id===t.dataset.preview)); return; }
+  if(t.dataset.req){
+    const c = CASES.find(x=>x.id===S.sel);
+    if(t.dataset.req==='approve'){ applyRequest(c); render(); toast(c.cs==='SIGNING'?'承認しました。別紙を CloudSign で送信し、同意待ちです':'承認しました。状態を切り替えました'); }
+    else if(t.dataset.req==='reject'){ log(c,'申請を却下'); c.req=null; render(); toast('却下しました'); }
+    else { log(c,'申請を取り下げ'); c.req=null; render(); toast('取り下げました'); }
+    return;
+  }
+  if(t.dataset.op){ const c = CASES.find(x=>x.id===S.sel); const m={guide:'専用ページのリンクを再発行し、登録メールへ送りました（旧リンクは失効）',badge:'バッジ生成ジョブを再登録しました',code:'照合コードを再発行しました'}[t.dataset.op]; log(c,m); renderDetail(); toast(m); return; }
+  if(t.dataset.demo){
+    const c = CASES.find(x=>x.id===S.sel);
+    if(t.dataset.demo==='agree'){ afterAgree(c); c.agreed=TODAY; log(c,'別紙の締結 Webhook：同意・照合コード一致 → 本契約に追加','cloudsign');
+      toast(c.pay==='PREPAID' ? '別紙が本契約に追加されました。前払いのため入金待ちです' : '別紙が本契約に追加されました。後払いのため許諾が有効、提出待ちです'); }
+    else if(t.dataset.demo==='expire'){ const why = c.cs==='SIGNING' ? '別紙の同意期限（送信から3か月）' : '前払いの入金期限（追加から3か月）'; c.cs='CANCELLED'; if(c.ct==='SIGNING') c.ct='NOT_STARTED'; log(c,why+'を過ぎたため取消','system'); toast('期限切れで取り消しました'); }
+    else { c.sub = {title:(c.sub?c.sub.title:'新しい作品'),ver:(c.sub?c.sub.ver+1:1),ai:'指摘なし'}; c.rv='IN_REVIEW'; c.cs='REVIEWING'; log(c,'作品提出（第'+c.sub.ver+'版）→ AI一次審査完了','upload'); toast('提出を受け付けました。審査中になりました'); }
+    render(); return;
+  }
+});
+document.addEventListener('keydown', e => { if(e.key==='Escape') $('#layer').innerHTML=''; });
+if(window.matchMedia('(min-width:1181px)').matches) $('#detail').classList.remove('closed');
+render();
+</script>

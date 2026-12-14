@@ -1,0 +1,185 @@
+<title>SPLL利用許諾契約書 FORM版</title>
+<meta name="claude:search" content="SPLL利用許諾契約書（基本契約）をクラウドサインフォームで締結する前提のひな形モック。第1ページに当事者欄と署名欄を固定し、利用者が入力する欄を青い枠で示す。入力欄の表示と記入例の表示を切り替えられ、右側にフォーム入力項目の一覧と設計メモがある。契約書レイアウト、ひな形、テンプレートのプレビュー。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work：法務の確認用。契約書そのものを見せる
+   IDEA クラウドサインのテンプレートに載せる紙面。動く部分（入力欄）だけ色がつく
+   PICTURE A4の紙面そのもの。第1ページの当事者欄・署名欄が固定枠
+   COLOUR 机の灰 #e4e7eb、紙の白、墨 #10131a、入力欄はプルシアン #0b4f8a、固定文字は灰
+   TYPE 紙面は Noto Serif JP、画面の部品は Noto Sans JP
+   LAYOUT ノートPC：左に紙面、右に入力項目と設計メモ（sticky）。スマホ：見出し→紙面→メモ */
+:root{color-scheme:light dark;--desk:light-dark(#e4e7eb,#15181c);--paper:#fff;--ink:#10131a;--sub:#5b6270;--rule:#c9ced6;--field:#0b4f8a;--fieldbg:#e8f0f8;--fix:#eef0f3;--uiink:light-dark(#10131a,#e9ecf0);--uisub:light-dark(#566070,#9aa3b0);--panel:light-dark(#fff,#1e2227);--line:light-dark(#d3d8df,#2e343b);--warn:light-dark(#9a3412,#fdba74)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--desk);color:var(--uiink);font:15px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.top{padding-block:22px 10px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+.top h1{margin:0;font-size:clamp(24px,3vw,34px);line-height:1.15;letter-spacing:-.01em}
+.top p{margin:4px 0 0;color:var(--uisub);font-size:14px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{font:inherit;font-size:14px;border:0;background:none;color:var(--uiink);padding:8px 14px;cursor:pointer;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--field);color:#fff}
+.wrap{display:grid;grid-template-columns:minmax(0,794px) minmax(0,360px);gap:24px;justify-content:center;padding-block:8px 48px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+@media(max-width:1100px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.sheets{display:grid;gap:20px;justify-content:center}
+.sheet{width:794px;background:var(--paper);color:var(--ink);font:13.5px/1.75 "Noto Serif JP",serif;padding:56px;box-shadow:0 1px 3px rgba(0,0,0,.18);position:relative;aspect-ratio:210/297;overflow:hidden}
+.sheet.flow{aspect-ratio:auto}
+.pno{position:absolute;bottom:14px;left:0;right:0;text-align:center;font-size:11px;color:var(--sub)}
+.hdr{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--sub);flex-wrap:wrap}
+.sheet h2{text-align:center;font-size:22px;letter-spacing:.12em;margin:18px 0 14px;font-weight:700}
+.lead{margin:0 0 14px;text-indent:1em}
+table.t{width:100%;border-collapse:collapse;font-size:12.5px;margin:0 0 14px}
+.t th,.t td{border:1px solid var(--rule);padding:6px 8px;vertical-align:top;text-align:left}
+.t th{background:#f4f5f7;font-weight:600;width:28%;white-space:nowrap}
+.t caption{text-align:left;font-weight:700;padding:0 0 6px;font-size:13px}
+.party{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.pbox{border:1.5px solid var(--ink);padding:10px 12px 12px}
+.pbox h4{margin:0 0 6px;font-size:12.5px;display:flex;justify-content:space-between;gap:8px}
+.pbox h4 small{font-weight:400;color:var(--sub);font-family:"Noto Sans JP",sans-serif;font-size:10.5px}
+.row{display:grid;grid-template-columns:5.2em 1fr;gap:6px;align-items:center;margin-top:5px;font-size:12px}
+.row>span:first-child{color:var(--sub)}
+.fx{background:var(--fix);padding:3px 6px;min-height:26px;display:flex;align-items:center}
+.fd{border:1.5px dashed var(--field);background:var(--fieldbg);color:var(--field);padding:3px 6px;min-height:26px;display:flex;align-items:center;justify-content:space-between;gap:6px;font-family:"Noto Sans JP",sans-serif;font-size:11.5px}
+.fd b{font-weight:500}.fd code{font-size:10px;opacity:.8}
+.filled .fd{border-style:solid;color:var(--ink);font-family:"Noto Serif JP",serif;font-size:12px}
+.filled .fd code{display:none}
+.esig{margin:-4px 0 14px!important;font-size:11.5px;line-height:1.6;color:var(--ink);border-left:3px solid var(--rule);padding-left:8px}
+.chk{display:flex;gap:6px;align-items:center}
+.chk i{width:13px;height:13px;border:1.5px solid var(--field);display:inline-block;background:#fff;flex:none}
+.filled .chk i{background:var(--field)}
+.sheet h3{font-size:14px;margin:16px 0 4px;font-weight:700}
+.sheet p{margin:0}
+.cl{display:flex;gap:.4em;margin:2px 0}.cl .n{flex:none}
+.sub{display:flex;gap:.2em;margin:1px 0 1px 1.4em}.sub .n{flex:none}
+.end{margin-top:18px!important;text-indent:1em}.ijo{text-align:right;margin-top:8px!important}
+.side{display:grid;gap:16px;align-content:start}
+@media(min-width:1101px){.side{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h3{margin:0 0 8px;font-size:15px}
+.card ul{margin:0;padding-left:1.2em}.card li{margin:3px 0;font-size:14px}
+.ft{width:100%;border-collapse:collapse;font-size:13px}
+.ft th,.ft td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
+.ft td:last-child{white-space:nowrap}
+.key{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--uisub);margin-bottom:6px}
+.sw{display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:4px}
+.warn{color:var(--warn)}
+.fdi{border:1.5px dashed var(--field);background:var(--fieldbg);color:var(--field);padding:0 6px;font-weight:600}
+.filled .fdi{border-style:solid;color:var(--ink)}
+</style>
+
+<header class="top">
+  <div>
+    <h1>SPLL利用許諾契約書（基本契約）FORM版</h1>
+    <p>クラウドサインフォームから締結する前提のひな形。当事者欄と署名欄は第1ページに固定</p>
+  </div>
+  <div class="seg" role="group" aria-label="表示">
+    <button type="button" id="vField" aria-pressed="true">入力欄を表示</button>
+    <button type="button" id="vFill" aria-pressed="false">記入例を表示</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="sheets" id="sheets">
+    <section class="sheet" aria-label="第1ページ">
+      <div class="hdr"><span>文書番号 SPLL-LIC-001／版 v5.1（FORM版・案）</span><span>契約番号 <b class="fdi" data-k="agreement_no" data-ex="C-202612-0004">［契約番号］</b></span></div>
+      <h2>SPLL利用許諾契約書</h2>
+      <p class="lead">SPLL事業TRPG事務局代表法人株式会社アークライト（以下「事務局」といいます。）は、SPLLパートナーシップ契約に基づきSPLL制度に参加する各パートナー（以下、個別に又は総称して「ライセンサー」といいます。）を代表して、下記の利用者（以下「利用者」といいます。）との間で、SPLL制度を利用した二次創作活動に関する利用許諾契約（以下「本契約」といいます。）を締結します。各ライセンサーは、本契約の当事者となります。</p>
+
+      <div class="party">
+        <div class="pbox">
+          <h4>ライセンサー代表（事務局）<small>固定・入力不可</small></h4>
+          <div class="row"><span>名称</span><div class="fx">SPLL事業TRPG事務局代表法人<br>株式会社アークライト</div></div>
+          <div class="row"><span>住所</span><div class="fx">東京都千代田区神田小川町1-2 風雲堂ビル2階</div></div>
+          <div class="row"><span>代表者</span><div class="fx">代表取締役 青柳 昌行</div></div>
+        </div>
+        <div class="pbox">
+          <h4>利用者<small>フォームで入力</small></h4>
+          <div class="row"><span>氏名</span><div class="fd" data-k="party_name" data-ex="山田 花子"></div></div>
+          <div class="row"><span>フリガナ</span><div class="fd" data-k="party_kana" data-ex="ヤマダ ハナコ"></div></div>
+          <div class="row"><span>屋号・サークル名</span><div class="fd" data-k="circle_name" data-ex="サークル星見台" data-opt="1"></div></div>
+          <div class="row"><span>住所</span><div class="fd" data-k="party_address" data-ex="大阪府大阪市北区梅田1-1-1"></div></div>
+          <div class="row"><span>メール</span><div class="fd" data-k="email" data-ex="hanako@example.com"></div></div>
+          <div class="row"><span>確認</span><div class="chk"><i></i><span>成年であり、本契約書の内容を確認しました</span></div></div>
+        </div>
+      </div>
+      <p class="esig">本契約は電子契約システムにより締結し、書面の作成及び記名押印に代えます。利用者が電子契約システム上で本書の内容を確認して同意した日を本契約の締結日とし、その日時は合意締結証明書に記録されます。</p>
+
+      <table class="t">
+        <caption>基本条件（本契約の要約。条項と異なるときは条項による）</caption>
+        <tr><th>契約の構成</th><td>本契約書＋作品ごとの別紙（許諾作品通知書）。別紙は事務局の承認後に送り、同意で本契約に追加（第1条・第3条）</td></tr>
+        <tr><th>契約番号</th><td>本書上部に記載。申込フォームを開くときに事務局が付番する（第2条第4項）</td></tr>
+        <tr><th>許諾</th><td>非独占・譲渡不可。対象原作ごとにその権利者であるライセンサーが許諾（第4条）</td></tr>
+        <tr><th>利用許諾料</th><td>二次創作物1つにつき料金表の額。前払い／後払い／相殺は利用区分で決まる（第6条）</td></tr>
+        <tr><th>期間</th><td>成立日から1年・自動更新。定額の別紙は期間の定めなし（第12条）</td></tr>
+        <tr><th>準拠法・管轄</th><td>日本法／株式会社アークライト本店所在地の裁判所（第20条）</td></tr>
+      </table>
+      <table class="t">
+        <caption>振込先（第6条第4項。メールでは通知しない）</caption>
+        <tr><th>口座</th><td>〔金融機関名〕〔支店名〕〔預金種別〕〔口座番号〕〔口座名義〕</td></tr>
+      </table>
+      <div class="pno">1</div>
+    </section>
+
+    <section class="sheet flow" aria-label="第2ページ以降">
+<!--CLAUSES-->
+      <div class="pno">2〜</div>
+    </section>
+  </div>
+
+  <aside class="side">
+    <div class="card">
+      <h3>フォームで入力する欄</h3>
+      <div class="key"><span><i class="sw" style="border:1.5px dashed #0b4f8a;background:#e8f0f8"></i>入力欄</span><span><i class="sw" style="background:#eef0f3"></i>固定文字</span></div>
+      <div class="scroll"><table class="ft">
+        <thead><tr><th>項目</th><th>キー</th><th>必須</th></tr></thead>
+        <tbody id="fields"></tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <h3>署名欄を固定した理由</h3>
+      <ul>
+        <li>入力欄と署名欄を第1ページの決まった位置に集め、条文の長さが変わっても枠がずれないようにした（クラウドサインのテンプレートは座標で欄を置くため）</li>
+        <li>事務局側は文字を固定。押印欄は置かない</li>
+        <li>当事者欄は事務局と利用者を横並びにし、署名の文言は置かない。代わりに当事者欄の下に「電子契約で締結し、記名押印に代える。同意した日を締結日とし、合意締結証明書に記録する」旨の一文を置く</li>
+        <li>末尾には署名欄を置かず、末文で第1ページの当事者欄を指す</li>
+        <li>契約番号は申込フォームを開くときに付番し、隠し欄の初期値で引き継いで本書上部に印字する。推測できない受付番号と組にして予約し、締結の通知で組を照合する（合わなければ新しい番号で事務局の確認待ち）。締結されなかった番号は欠番</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>v5.0 からの変更</h3>
+      <ul>
+        <li>契約番号を締結書類に印字（申込フォームを開くときに付番。欠番は出る）</li>
+        <li>フリガナと成年確認のチェックを追加（第5条第1項の確認）</li>
+        <li>条文は v5.0 のまま。末文だけ当事者欄を指すように変えた</li>
+        <li class="warn">画集の契約書（ARC-LIC-2026-9007様式）の本文が届き次第、条文の構成と書きぶりを合わせる</li>
+      </ul>
+    </div>
+  </aside>
+</main>
+
+<script>
+{
+  const labels = {party_name:'氏名',party_kana:'フリガナ',circle_name:'屋号・サークル名',party_address:'住所',email:'メールアドレス（クラウドサインの送信先）',intake_ref:'受付番号（隠し欄・初期値で引継ぎ）',agreement_no:'契約番号（隠し欄・初期値で引継ぎ・本書に印字）'};
+  const fds = [...document.querySelectorAll('.fd')];
+  const rows = fds.map(e => `<tr><td>${labels[e.dataset.k]}</td><td><code>${e.dataset.k}</code></td><td>${e.dataset.opt ? '任意' : '必須'}</td></tr>`);
+  rows.push(`<tr><td>成年・内容確認</td><td><code>adult_check</code></td><td>必須</td></tr>`);
+  rows.push(`<tr><td>${labels.agreement_no}</td><td><code>agreement_no</code></td><td>必須</td></tr>`);
+  rows.push(`<tr><td>${labels.intake_ref}</td><td><code>intake_ref</code></td><td>必須</td></tr>`);
+  document.getElementById('fields').innerHTML = rows.join('');
+  const ref = document.querySelector('.fdi');
+  const show = fill => {
+    document.getElementById('sheets').classList.toggle('filled', fill);
+    document.getElementById('vField').setAttribute('aria-pressed', String(!fill));
+    document.getElementById('vFill').setAttribute('aria-pressed', String(fill));
+    fds.forEach(e => { e.innerHTML = fill ? e.dataset.ex : `<b>${labels[e.dataset.k].replace(/（.*）/,'')}</b><code>${e.dataset.k}</code>`; });
+    ref.textContent = fill ? ref.dataset.ex : '［契約番号］';
+  };
+  const sheets = document.getElementById('sheets');
+  const fit = () => { const z = Math.min(1, sheets.parentElement.clientWidth / 794); sheets.style.zoom = z; };
+  const ro = new ResizeObserver(fit); ro.observe(sheets.parentElement); fit();
+  document.getElementById('vField').onclick = () => show(false);
+  document.getElementById('vFill').onclick = () => show(true);
+  show(false);
+}
+</script>

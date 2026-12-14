@@ -18,7 +18,10 @@ const LICENSE_CASE_STATUSES = [
   'APPLICATION_RECEIVED',   // 申込受付（SPLL番号発行）
   'CONTRACT_PENDING',       // フォーム送信済・契約書送付待ち
   'MANUAL_REVIEW',          // 事務局の個別確認（申込段階／審査上申）
-  'SIGNING',                // CloudSign 送付済・同意待ち
+  'APPROVAL_PENDING',       // v5：専用ページの申込を受け付け、事務局の承認待ち（承認したら別紙を作って送る）
+  'APPROVED',               // v5：承認済み・別紙の送信待ち（送信に失敗したらここで止まり、再送できる）
+  'SIGNING',                // CloudSign 送付済・同意待ち（v5：別紙の同意待ち）
+  'PAYMENT_PENDING',        // v5：前払いの別紙に同意済み・入金待ち（入金CSVの取込で提出待ちへ）
   'HOLD',                   // 締結したが条件不一致。法務確認まで自動処理を止める
   'AWAITING_SUBMISSION',    // 契約成立・作品提出待ち
   'REVIEWING',              // 提出済・審査中
@@ -69,8 +72,29 @@ const LICENSE_TRANSITIONS = {
     from: ['APPLICATION_RECEIVED','CONTRACT_PENDING','MANUAL_REVIEW'],
     to: { case_status:'MANUAL_REVIEW' }
   },
+  // v5：専用ページの申込を台帳に入れたら承認待ちへ（別紙は自動では作らない）
+  APPROVAL_REQUESTED: {
+    from: ['APPLICATION_RECEIVED'],
+    to: { case_status:'APPROVAL_PENDING' }
+  },
+  // v5：事務局が申込を承認（別紙＋請求書の作成と CloudSign 送信に進める）
+  APPLICATION_APPROVED: {
+    from: ['APPROVAL_PENDING','MANUAL_REVIEW'],
+    to: { case_status:'APPROVED' }
+  },
+  // v5：事務局が承認しない（理由を添えてクリエーターへ知らせる）
+  APPLICATION_REJECTED: {
+    from: ['APPROVAL_PENDING','MANUAL_REVIEW','APPROVED'],
+    guard: function(ctx, cur){ return String(ctx.reason || '').trim() ? '' : '承認しない理由を入力してください'; },
+    to: { case_status:'CANCELLED' }
+  },
+  // 別紙（v4 は契約書）の送信。v5 の案件（利用許諾契約に属するもの）は、事務局の承認後（APPROVED）からだけ送れる
   CLOUDSIGN_SENT: {
-    from: ['APPLICATION_RECEIVED','CONTRACT_PENDING','MANUAL_REVIEW','SIGNING'],
+    from: ['APPLICATION_RECEIVED','CONTRACT_PENDING','MANUAL_REVIEW','SIGNING','APPROVED'],
+    guard: function(ctx, cur){
+      return (cur.agreement_no && cur.case_status !== 'APPROVED' && cur.case_status !== 'SIGNING')
+        ? '事務局の承認が済んでいません（承認してから別紙を送ります）' : '';
+    },
     to: { case_status:'SIGNING', contract_status:'SIGNING' }
   },
   // 締結したが台帳スナップショットと条件が合わない。契約は成立しているので contract_status は SIGNED。
@@ -78,9 +102,29 @@ const LICENSE_TRANSITIONS = {
     from: ['APPLICATION_RECEIVED','CONTRACT_PENDING','MANUAL_REVIEW','SIGNING','HOLD'],
     to: { case_status:'HOLD', contract_status:'SIGNED' }
   },
+  // 締結（v5：別紙への同意で本契約に追加）。支払方法で行き先が分かれる（利用許諾契約書 第6条第5項・第6項）
+  //   後払い（POSTPAID）・旧案件（payment_timing なし）：許諾が有効 → 提出待ち
+  //   前払い（PREPAID）：入金待ち。ただし入金が確認済み（同じ通知の再送など）なら提出待ちのまま
   CLOUDSIGN_SIGNED: {
-    from: ['APPLICATION_RECEIVED','CONTRACT_PENDING','MANUAL_REVIEW','SIGNING','HOLD','AWAITING_SUBMISSION'],
-    to: { case_status:'AWAITING_SUBMISSION', contract_status:'SIGNED', review_status:'AWAITING_SUBMISSION', certification_status:'NOT_ISSUED' }
+    from: ['APPLICATION_RECEIVED','CONTRACT_PENDING','MANUAL_REVIEW','SIGNING','HOLD','PAYMENT_PENDING','AWAITING_SUBMISSION'],
+    to: function(ctx, cur){
+      const prepaidUnpaid = cur.payment_timing === 'PREPAID' && cur.payment_status !== 'PAID';
+      if(prepaidUnpaid) return { case_status:'PAYMENT_PENDING', contract_status:'SIGNED', review_status:'NOT_STARTED', certification_status:'NOT_ISSUED' };
+      return { case_status:'AWAITING_SUBMISSION', contract_status:'SIGNED', review_status:'AWAITING_SUBMISSION', certification_status:'NOT_ISSUED' };
+    }
+  },
+  // 前払いの入金を確認（入金CSVの取込）。許諾の効力が生じ、提出できるようになる
+  PAYMENT_CONFIRMED: {
+    from: ['PAYMENT_PENDING'],
+    to: { case_status:'AWAITING_SUBMISSION', review_status:'AWAITING_SUBMISSION' }
+  },
+  // 期限切れ（日次バッチ）：別紙の同意待ち（送信から3か月）・前払いの入金待ち（追加から3か月）
+  //   同意待ちの別紙は未成立のまま、入金待ちの別紙は効力を失う（利用許諾契約書 第3条第4項・第6条第5項）
+  APPLICATION_EXPIRED: {
+    from: ['SIGNING','PAYMENT_PENDING'],
+    to: function(ctx, cur){
+      return { case_status:'CANCELLED', contract_status: cur.contract_status === 'SIGNED' ? 'TERMINATED' : 'NOT_STARTED' };
+    }
   },
   // 提出（再提出を含む）。認証済の案件が新しい版を出しても認証は取り消さない（審査で改めて判断する）。
   SUBMISSION_CREATED: {
@@ -168,7 +212,7 @@ const LICENSE_TRANSITIONS = {
     }
   },
   APPLICATION_CANCELLED: {
-    from: ['APPLICATION_RECEIVED','CONTRACT_PENDING','MANUAL_REVIEW','SIGNING','HOLD'],
+    from: ['APPLICATION_RECEIVED','CONTRACT_PENDING','MANUAL_REVIEW','SIGNING','HOLD','PAYMENT_PENDING','APPROVAL_PENDING','APPROVED'],
     to: { case_status:'CANCELLED' }
   }
 };
@@ -209,7 +253,11 @@ function validateLicenseTransition_(licenseId, event, ctx){
     case_status: normalizeCaseStatus_(row.case_status),
     contract_status: String(row.contract_status || 'NOT_STARTED'),
     review_status: String(row.review_status || 'NOT_STARTED'),
-    certification_status: String(row.certification_status || 'NOT_ISSUED')
+    certification_status: String(row.certification_status || 'NOT_ISSUED'),
+    // 遷移の判断にだけ使う参照値（状態列ではない。書き換えは updateLicenseCaseInfo_）
+    payment_timing: String(row.payment_timing || ''),
+    payment_status: String(row.payment_status || ''),
+    agreement_no: String(row.agreement_no || '')
   };
   if(def.from !== '*' && !ctx.force){
     if(def.from.indexOf(cur.case_status) < 0)
@@ -232,7 +280,8 @@ function validateLicenseTransition_(licenseId, event, ctx){
  */
 function withLicenseLock_(fn){
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  // 定期実行と画面の操作が同じロックを使う。取れなければ利用者に分かる言葉で返す（画面は「もう一度」を促す）
+  if(!lock.tryLock(20000)) throw new Error('BUSY: 処理が混み合っています。少し待ってからもう一度実行してください');
   try{ return fn(); }
   finally{ lock.releaseLock(); }
 }

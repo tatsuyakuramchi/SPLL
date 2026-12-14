@@ -1,0 +1,136 @@
+<title>SPLL別紙（個別契約）</title>
+<meta name="claude:search" content="SPLL利用許諾契約の別紙（許諾作品通知書）＝作品ごとの個別契約の文書案。専用ページで選んだ作品と条件からGASがPDFを作り、クラウドサインAPIで送って同意で締結する。前払い（請求書つき）と相殺（電子書籍）の2つの見本。差し込み項目は出どころ別に色分けし、右に作成から締結までの流れと確認事項がある。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work：法務・運営の確認用。送られるPDFそのものを見せる
+   IDEA 本番のGASコードで組んだ紙面に、差し込まれた値だけ出どころの色を重ねる
+   PICTURE A4の紙面。値の下に色の帯（入力＝朱、台帳＝藍、料金表＝緑、原作＝黄土、自動＝灰）
+   COLOUR 机の灰 #e4e7eb、紙の白、墨、帯は淡い5色
+   TYPE 紙面は GAS の PDF と同じ Noto Sans JP、画面の部品も Noto Sans JP
+   LAYOUT ノートPC：左に紙面、右に凡例・流れ・確認事項（sticky）。スマホ：見出し→紙面（縮小）→メモ */
+:root{color-scheme:light dark;--desk:light-dark(#e4e7eb,#15181c);--uiink:light-dark(#10131a,#e9ecf0);--uisub:light-dark(#566070,#9aa3b0);--panel:light-dark(#fff,#1e2227);--line:light-dark(#d3d8df,#2e343b);--acc:#0b4f8a;--warn:light-dark(#9a3412,#fdba74);
+  --c-input:#fbd5c7;--c-ledger:#cfe0f5;--c-fee:#cdebd9;--c-works:#f3e2b3;--c-auto:#e3e5e8;--c-cfg:#e6d9f2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--desk);color:var(--uiink);font:15px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.top{padding-block:22px 10px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+.top h1{margin:0;font-size:clamp(24px,3vw,34px);line-height:1.15;letter-spacing:-.01em}
+.top p{margin:4px 0 0;color:var(--uisub);font-size:14px;max-width:52em}
+.ctl{display:flex;gap:10px;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{font:inherit;font-size:14px;border:0;background:none;color:var(--uiink);padding:8px 14px;cursor:pointer;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.wrap{display:grid;grid-template-columns:minmax(0,794px) minmax(0,380px);gap:24px;justify-content:center;padding-block:8px 48px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+@media(max-width:1120px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.sheets{display:grid;gap:20px;justify-content:center}
+.sheet{width:794px;background:#fff;color:#1a1f24;padding:68px 60px 60px;box-shadow:0 1px 3px rgba(0,0,0,.18);position:relative}
+.sheet .tag{position:absolute;top:18px;right:20px;font:12px "Noto Sans JP",sans-serif;color:#566070;border:1px solid #d3d8df;border-radius:6px;padding:2px 8px;background:#f7f8fa}
+.variant{display:grid;gap:20px}.variant[hidden]{display:none}
+.col{min-width:0}
+/*DOC_CSS*/
+.doc mark.v{background:transparent;color:inherit;border-radius:2px}
+.marks .doc mark.v{padding:0 1px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.marks .doc .s-input{background:var(--c-input)}.marks .doc .s-ledger{background:var(--c-ledger)}.marks .doc .s-fee{background:var(--c-fee)}
+.marks .doc .s-works{background:var(--c-works)}.marks .doc .s-auto{background:var(--c-auto)}.marks .doc .s-cfg{background:var(--c-cfg)}
+.side{display:grid;gap:16px;align-content:start}
+@media(min-width:1121px){.side{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h2{margin:0 0 8px;font-size:15px}
+.card ul,.card ol{margin:0;padding-left:1.2em}.card li{margin:4px 0;font-size:14px}
+.legend{list-style:none;padding:0!important;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.sw{display:inline-block;width:16px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:6px}
+.sw.s-input{background:var(--c-input)}.sw.s-ledger{background:var(--c-ledger)}.sw.s-fee{background:var(--c-fee)}.sw.s-works{background:var(--c-works)}.sw.s-auto{background:var(--c-auto)}.sw.s-cfg{background:var(--c-cfg)}
+.flow li b{font-weight:700}
+code{font-size:12.5px;background:light-dark(#eef0f3,#2a2f36);padding:0 4px;border-radius:4px}
+.warn{color:var(--warn)}
+.note{font-size:13px;color:var(--uisub);margin:8px 0 0}
+</style>
+
+<header class="top">
+  <div>
+    <h1>SPLL別紙（個別契約）の文書案</h1>
+    <p>専用ページで選んだ作品と条件から GAS が PDF を作り、クラウドサイン API で送信して、利用者の同意で締結します。紙面は本番のコード（<code>besshiHtml_</code>）で組んだものです。</p>
+  </div>
+  <div class="ctl">
+    <div class="seg" role="group" aria-label="見本">
+      <button type="button" data-v="prepaid" aria-pressed="true">前払い（請求書つき）</button>
+      <button type="button" data-v="offset" aria-pressed="false">相殺（電子書籍）</button>
+    </div>
+    <div class="seg" role="group" aria-label="差し込み項目">
+      <button type="button" id="mk" aria-pressed="true">差し込み項目に色</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="col" id="col"><div class="sheets marks" id="sheets">
+    <div class="variant" data-v="prepaid">
+      <section class="sheet" aria-label="別紙（前払い）"><span class="tag">1〜2ページ・別紙</span><div class="doc">
+<!--PREPAID_MAIN-->
+      </div></section>
+      <section class="sheet" aria-label="請求書"><span class="tag">最終ページ・請求書（同じPDF）</span><div class="doc">
+<!--PREPAID_INVOICE-->
+      </div></section>
+    </div>
+    <div class="variant" data-v="offset" hidden>
+      <section class="sheet" aria-label="別紙（相殺）"><span class="tag">別紙（請求書なし）</span><div class="doc">
+<!--OFFSET_MAIN-->
+      </div></section>
+    </div>
+  </div></div>
+
+  <aside class="side">
+    <div class="card">
+      <h2>差し込み項目の出どころ</h2>
+      <ul class="legend"><!--LEGEND--></ul>
+      <p class="note">色のない文は固定の文面（正本：<code>docs/SPLL_別紙_許諾作品通知書_v1.0.md</code>）。条件と原作は申込の時点で台帳に固定し、あとで料金表や原作マスタを直しても、この別紙の内容は変わりません。</p>
+    </div>
+    <div class="card">
+      <h2>作成から締結まで</h2>
+      <ol class="flow">
+        <li><b>専用ページ</b>：利用者が名称・利用区分・対象原作を選んで申込</li>
+        <li><b>GAS（5分ごと）</b>：SPLL番号を採番し、権利者・料金表の版・支払方法を固定 → 承認待ち</li>
+        <li><b>事務局が承認</b>：管理画面でこの紙面をプレビューして承認（請求書番号は送信時に採番）</li>
+        <li><b>GAS が PDF を作成</b>：前払いは請求書を同じPDFの後ろに付ける。案件フォルダに保存し、条件照合コードを台帳へ</li>
+        <li><b>クラウドサイン API で送信</b>：書類の作成 → PDFの添付 → 宛先（契約の登録メール）の追加 → 送信</li>
+        <li><b>利用者が同意</b>：クラウドサインのメールから内容を確認して同意。この時点で別紙が本契約に追加</li>
+        <li><b>締結の通知（Webhook）</b>：台帳から組み直した照合コードが送信時と一致すれば成立。前払いは入金待ち、後払い・相殺は提出待ち。不一致は保留して確認</li>
+      </ol>
+      <p class="note">送信から3か月同意がなければ失効。前払いは追加から3か月で入金がなければ失効。</p>
+    </div>
+    <div class="card">
+      <h2>クラウドサインフォームとの使い分け</h2>
+      <ul>
+        <li>基本契約（利用許諾契約書）は、利用者が氏名・住所などを入力する必要があるので<b>クラウドサインフォーム</b>で締結</li>
+        <li>別紙は、内容が台帳から決まり利用者の入力が要らないので、GAS が作った PDF を<b>クラウドサインの API</b>で送る。利用者は内容を確認して同意するだけ</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>確認していただきたい点</h2>
+      <ul>
+        <li>屋号・サークル名：専用ページでは入力させていない（基本契約の台帳にもまだない）。別紙に載せるなら、基本契約のフォームから台帳へ持ってくるか、申込ごとに入力するか</li>
+        <li>許諾期間の書き方（定額＝期間の定めなし／売上連動＝本契約の有効期間中、起算日は効力発生日）</li>
+        <li>確認事項6項目の文面と、末文（電磁的記録・合意の措置）</li>
+        <li class="warn">請求書：代理での一括発行の扱い・取引年月日の書き方・端数処理（税理士の確認待ち）。登録番号・住所・振込先は未設定</li>
+      </ul>
+    </div>
+  </aside>
+</main>
+
+<script>
+{
+  const sheets = document.getElementById('sheets');
+  const vb = [...document.querySelectorAll('[data-v]')].filter(b => b.tagName === 'BUTTON');
+  const show = v => {
+    document.querySelectorAll('.variant').forEach(x => { x.hidden = x.dataset.v !== v; });
+    vb.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+  };
+  vb.forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+  const mk = document.getElementById('mk');
+  mk.addEventListener('click', () => { const on = !sheets.classList.contains('marks'); sheets.classList.toggle('marks', on); mk.setAttribute('aria-pressed', String(on)); });
+  const fit = () => { const z = Math.min(1, document.getElementById('col').clientWidth / 794); sheets.style.zoom = z; };
+  new ResizeObserver(fit).observe(document.getElementById('col')); fit();
+}
+</script>

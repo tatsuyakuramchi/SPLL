@@ -131,6 +131,9 @@ function processCloudSignEvent_(body, e){
   const docId = body.document_id || body.documentID || body.id || (e && e.parameter && e.parameter.documentID);
   const event = body.event_type || body.status || body.event;
   if(!docId) return 'no-docid';
+  // v5 の別紙（許諾作品通知書）の書類なら別紙の処理へ（45_mypage）
+  const besshiCase = (typeof caseByBesshiDocument_ === 'function') ? caseByBesshiDocument_(docId) : null;
+  if(besshiCase) return processBesshiEvent_(besshiCase, body, event);
   // メール不達イベント（経理設計書 §10.9）：契約の配達状態を更新し不達キューへ
   const bounce = csBounceStatus_(event);
   if(bounce){

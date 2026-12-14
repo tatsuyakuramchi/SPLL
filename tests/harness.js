@@ -110,7 +110,7 @@ const Utilities={
     return rows;
   },
   zip:function(blobs,name){ return Blob('ZIP:'+(blobs||[]).map(b=>b.name).join('|'),'application/zip',name||'archive.zip'); },
-  DigestAlgorithm:{SHA_256:1}, MacAlgorithm:{HMAC_SHA_1:1}
+  DigestAlgorithm:{SHA_256:1}, MacAlgorithm:{HMAC_SHA_1:1}, Charset:{UTF_8:'UTF-8'}
 };
 
 // ---- Properties / Cache / Lock ----
@@ -122,7 +122,7 @@ const PropertiesService={ getScriptProperties:()=>({
 })};
 const _cache={};
 const CacheService={ getScriptCache:()=>({ get:k=>(k in _cache?_cache[k]:null), put:(k,v)=>{_cache[k]=String(v);} }) };
-const LockService={ getScriptLock:()=>({ waitLock:()=>{}, releaseLock:()=>{} }) };
+const LockService={ getScriptLock:()=>({ waitLock:()=>{}, tryLock:()=>true, releaseLock:()=>{} }) };
 const SlidesApp={ create:function(n){ const id='PRES'+Math.random().toString(36).slice(2,7); return { getId:()=>id, getSlides:()=>[{ getObjectId:()=>'p1', getBackground:()=>({setSolidFill:()=>{}}), insertTextBox:()=>({ getText:()=>({ getTextStyle:()=>({ setForegroundColor:function(){return this;}, setBold:function(){return this;}, setFontSize:function(){return this;} }) }) }) }], saveAndClose:()=>{} }; }, openById:function(id){ return { getSlides:()=>[{ getObjectId:()=>'p1' }], replaceAllText:()=>{}, saveAndClose:()=>{}, getId:()=>id }; } };
 const ScriptApp={ getService:()=>({ getUrl:()=>'https://script.example/exec' }), getOAuthToken:()=>'oauth-tok',
   _triggers:[], getProjectTriggers:function(){ return this._triggers.slice(); },
@@ -293,6 +293,7 @@ const reqA=G.admin_reactivateCert(contract.contract_id);
 ok(reqA && reqA.request_id,'再有効化は申請を作成（即時変更しない）');
 ok(rows(OPS,'Certificates')[0].status==='SUSPENDED','承認前は状態が変わらない');
 ok(G.admin_listCertChangeRequests().some(r=>r.request_id===reqA.request_id),'承認待ち一覧に出る');
+G.setConfig_('APPROVAL_MODE','TWO_PERSON');  // 以下は2人体制での職務分離を確かめる
 let selfErr=false; try{ G.admin_approveCertChange(reqA.request_id,true,''); }catch(e){ selfErr=/本人は承認できません/.test(String(e.message)); }
 ok(selfErr,'申請者本人の承認は拒否（職務分離）');
 const SessA=G.Session;
@@ -2083,7 +2084,7 @@ const pfCerts=()=>rows(OPS,'Certificates').filter(c=>c.license_id===pfApp.licens
 // ロックの取得・解放を数える（GAS の ScriptLock は同一実行内で再入できる。newId_ の採番ロックが内側で取られる）
 let lockWaits=0, lockHeld=0, lockMaxHeld=0;
 const lockOrig=G.LockService.getScriptLock;
-G.LockService.getScriptLock=function(){ return { waitLock:function(){ lockWaits++; lockHeld++; lockMaxHeld=Math.max(lockMaxHeld,lockHeld); }, releaseLock:function(){ lockHeld--; } }; };
+G.LockService.getScriptLock=function(){ const take=function(){ lockWaits++; lockHeld++; lockMaxHeld=Math.max(lockMaxHeld,lockHeld); return true; }; return { waitLock:take, tryLock:take, releaseLock:function(){ lockHeld--; } }; };
 // 人手審査 CLEARED の直前に台帳が取消（CANCELLED）へ変わっていた、という食い違いを模す
 G.appendRow_(OPS,'Human_Reviews',{ human_review_id:'HRV-PF-1', submission_id:pfSub.submission_id, version_id:G.latestVersionId_(pfSub.submission_id), reviewer:'x', result:'CLEARED', comments:'', reviewed_at:new Date().toISOString() });
 G.updateLicenseCaseRaw_(pfApp.license_id,{ case_status:'CANCELLED', review_status:'CLEARED' });
@@ -2191,6 +2192,605 @@ ok(/apply_blocked/.test(portalPatch)&&/APPLY_BLOCKED/.test(portalPatch)&&/failCl
 const readme=fs.readFileSync(path.join(__dirname,'..','README.md'),'utf8');
 ok(!/Code\.gs|report\.html|半期清算|入金管理|batch_generateStatements/.test(readme),'README に旧アーキテクチャの説明が無い');
 ok(/apps\/public-web/.test(readme)&&/License_Cases/.test(readme)&&/12_license_state/.test(readme)&&/scripts\/deploy\.js/.test(readme),'README は 3つのGAS＋Cloud Run・License_Cases 中心・現行のデプロイ手順を説明する');
+
+// ============ 改修計画 P1：利用許諾契約 v5.0 と別紙のデータ・状態遷移 ============
+const gv=n=>vm.runInContext(n,sandbox);   // GAS の const はサンドボックスの外から直接は見えない
+// 400. スキーマ v13：新しい表と列がある（setup_migrate は足りないものだけ追加する）
+['Agreements','Apply_Queue','Payment_Imports','Payments','Partner_List_Versions'].forEach(function(n){ ok(!!G.sheet_(OPS,n),'v13 の表がある: '+n); });
+const lcHead=G.sheet_(OPS,'License_Cases').getRange(1,1,1,G.sheet_(OPS,'License_Cases').getLastColumn()).getValues()[0];
+['agreement_no','besshi_document_id','besshi_hash','payment_timing','payment_status','payment_due','paid_at','creation_title'].forEach(function(c){ ok(lcHead.indexOf(c)>=0,'License_Cases に列がある: '+c); });
+ok(gv('SCHEMA_VERSION')===20,'SCHEMA_VERSION は 20');
+ok(!!G.sheet_(OPS,'Login_Challenges'),'v20 の表がある: Login_Challenges');
+ok(!!G.sheet_(OPS,'Distributions'),'v15 の表がある: Distributions');
+ok(!!G.sheet_(OPS,'Link_Requests'),'v14 の表がある: Link_Requests');
+G.migrateSchema_();
+ok(G.sheet_(OPS,'Agreements').getLastRow()===1,'移行は冪等（行は増えない）');
+
+// 401. 支払方法は利用区分ごと（料金表）。空欄は売上連動なら後払い、それ以外は既定（前払い）
+const feeAll=rows(MAS,'Fee_Schedule');
+const rateRow=feeAll.find(r=>String(r.fee_model).toUpperCase()==='RATE'), flatRow=feeAll.find(r=>String(r.fee_model).toUpperCase()!=='RATE');
+ok(rateRow&&G.paymentTimingFor_(rateRow.usage_category)==='POSTPAID','売上連動の利用区分は後払い（列が空のとき）');
+ok(flatRow&&G.paymentTimingFor_(flatRow.usage_category)==='PREPAID','定額の利用区分は前払い（列が空のとき・既定）');
+G.updateRow_(MAS,'Fee_Schedule','usage_category',flatRow.usage_category,{payment_timing:'POSTPAID'});
+ok(G.paymentTimingFor_(flatRow.usage_category)==='POSTPAID'&&G.computeFeeTerms_(flatRow.usage_category,1).payment_timing==='POSTPAID','料金表の列で上書きでき、条件計算にも載る');
+G.updateRow_(MAS,'Fee_Schedule','usage_category',flatRow.usage_category,{payment_timing:''});
+ok(G.paymentTimingFor_('存在しない区分')==='','料金表に無い区分は空');
+
+// 402. 前払いの別紙：同意で入金待ち → 入金確認で提出待ち。入金待ちでは提出できない
+const pp=mkAppV4(['WRK-ARK00012'],'書籍');
+const ppCase=()=>rows(OPS,'License_Cases').find(k=>k.license_id===pp.license_id);
+G.updateLicenseCaseInfo_(pp.license_id,{ payment_timing:'PREPAID', payment_status:'UNPAID' });
+G.transitionLicenseCase_(pp.license_id,'CLOUDSIGN_SENT',{actor:'test'});
+G.transitionLicenseCase_(pp.license_id,'CLOUDSIGN_SIGNED',{actor:'test'});
+ok(ppCase().case_status==='PAYMENT_PENDING'&&ppCase().contract_status==='SIGNED'&&ppCase().certification_status==='NOT_ISSUED','前払い：同意で入金待ち（別紙は本契約に追加済み）');
+let ppSubmit=false; try{ G.transitionLicenseCase_(pp.license_id,'SUBMISSION_CREATED',{actor:'test'}); }catch(e){ ppSubmit=/STATE_ERROR/.test(String(e.message)); }
+ok(ppSubmit,'入金待ちの間は提出できない（許諾の効力がまだ無い）');
+G.updateLicenseCaseInfo_(pp.license_id,{ payment_status:'PAID', paid_at:'2026-11-18' });
+G.transitionLicenseCase_(pp.license_id,'PAYMENT_CONFIRMED',{actor:'test'});
+ok(ppCase().case_status==='AWAITING_SUBMISSION'&&ppCase().review_status==='AWAITING_SUBMISSION','入金確認で提出待ち');
+G.transitionLicenseCase_(pp.license_id,'CLOUDSIGN_SIGNED',{actor:'test'});
+ok(ppCase().case_status==='AWAITING_SUBMISSION','同意の通知が再送されても、入金済みなら入金待ちに戻らない');
+let ppConfirmTwice=false; try{ G.transitionLicenseCase_(pp.license_id,'PAYMENT_CONFIRMED',{actor:'test'}); }catch(e){ ppConfirmTwice=/STATE_ERROR/.test(String(e.message)); }
+ok(ppConfirmTwice,'入金待ちでない案件に入金確認は適用できない');
+
+// 403. 後払い・旧案件（支払方法なし）は同意の時点で許諾が有効
+const po=mkAppV4(['WRK-ARK00012'],'書籍');
+G.updateLicenseCaseInfo_(po.license_id,{ payment_timing:'POSTPAID', payment_status:'UNPAID' });
+G.transitionLicenseCase_(po.license_id,'CLOUDSIGN_SENT',{actor:'test'});
+G.transitionLicenseCase_(po.license_id,'CLOUDSIGN_SIGNED',{actor:'test'});
+ok(rows(OPS,'License_Cases').find(k=>k.license_id===po.license_id).case_status==='AWAITING_SUBMISSION','後払い：同意で提出待ち');
+const lg=mkAppV4(['WRK-ARK00012'],'書籍');
+G.transitionLicenseCase_(lg.license_id,'CLOUDSIGN_SIGNED',{actor:'test'});
+ok(rows(OPS,'License_Cases').find(k=>k.license_id===lg.license_id).case_status==='AWAITING_SUBMISSION','旧案件（支払方法なし）は今までどおり提出待ち');
+
+// 404. 期限切れ：同意待ち・入金待ちは3か月で取消（日次バッチが起こす）。許諾後の案件には適用できない
+const ex1=mkAppV4(['WRK-ARK00012'],'書籍');
+G.transitionLicenseCase_(ex1.license_id,'CLOUDSIGN_SENT',{actor:'test'});
+G.transitionLicenseCase_(ex1.license_id,'APPLICATION_EXPIRED',{actor:'batch'});
+const ex1c=rows(OPS,'License_Cases').find(k=>k.license_id===ex1.license_id);
+ok(ex1c.case_status==='CANCELLED'&&ex1c.contract_status==='NOT_STARTED','同意待ちの期限切れ：取消、別紙は未成立のまま');
+const ex2=mkAppV4(['WRK-ARK00012'],'書籍');
+G.updateLicenseCaseInfo_(ex2.license_id,{ payment_timing:'PREPAID', payment_status:'UNPAID' });
+G.transitionLicenseCase_(ex2.license_id,'CLOUDSIGN_SIGNED',{actor:'test'});
+G.transitionLicenseCase_(ex2.license_id,'APPLICATION_EXPIRED',{actor:'batch'});
+const ex2c=rows(OPS,'License_Cases').find(k=>k.license_id===ex2.license_id);
+ok(ex2c.case_status==='CANCELLED'&&ex2c.contract_status==='TERMINATED','入金待ちの期限切れ：取消、追加済みの別紙は効力を失う');
+let exAfter=false; try{ G.transitionLicenseCase_(po.license_id,'APPLICATION_EXPIRED',{actor:'batch'}); }catch(e){ exAfter=/STATE_ERROR/.test(String(e.message)); }
+ok(exAfter,'許諾が有効になった案件は期限切れにならない');
+const cx=mkAppV4(['WRK-ARK00012'],'書籍');
+G.updateLicenseCaseInfo_(cx.license_id,{ payment_timing:'PREPAID' });
+G.transitionLicenseCase_(cx.license_id,'CLOUDSIGN_SIGNED',{actor:'test'});
+G.transitionLicenseCase_(cx.license_id,'APPLICATION_CANCELLED',{actor:'test'});
+ok(rows(OPS,'License_Cases').find(k=>k.license_id===cx.license_id).case_status==='CANCELLED','入金待ちは取消できる');
+
+// 405. 利用許諾契約：CloudSign の書類1つから1つだけ作る。契約番号は C-YYYYMM-####
+const rsv=()=>G.reserveAgreementNo_('test-client');   // 申込フォームを開くときの契約番号の予約
+const r1=rsv();
+const ag1=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-AG-1', party_display_name:'山田 太郎', contact_email:' Creator@Example.com ', agreement_no:r1.agreement_no, intake_ref:r1.intake_ref, template_version:'SPLL-LIC-001 v5.0' },'cloudsign');
+ok(ag1.created&&/^C-\d{6}-\d{4}$/.test(ag1.agreement_no)&&ag1.agreement_no===r1.agreement_no,'締結書類に印字された（予約した）契約番号をそのまま使う: '+ag1.agreement_no);
+ok(rows(OPS,'Agreement_Numbers').find(r=>r.agreement_no===r1.agreement_no).status==='USED','予約は使用済みになる');
+const ag1row=G.agreementByNo_(ag1.agreement_no);
+ok(ag1row.status==='ACTIVE'&&ag1row.contact_email==='Creator@Example.com'&&ag1row.cloudsign_document_id==='CSDOC-AG-1','締結書類から作り、メールは前後の空白を除いて保存（既存の normalizeEmail_ と同じ扱い）');
+const ag1again=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-AG-1', party_display_name:'別名' },'cloudsign');
+ok(!ag1again.created&&ag1again.agreement_no===ag1.agreement_no&&rows(OPS,'Agreements').filter(a=>a.cloudsign_document_id==='CSDOC-AG-1').length===1,'同じ書類の通知が再送されても1つだけ');
+const ag2=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-AG-2', party_display_name:'佐藤' },'cloudsign');
+ok(ag2.agreement_no!==ag1.agreement_no,'別の書類は別の契約番号');
+let agNoDoc=false; try{ G.createAgreementFromSigned_({ party_display_name:'書類なし' }); }catch(e){ agNoDoc=/書類ID/.test(String(e.message)); }
+ok(agNoDoc,'書類IDの無い締結からは作らない');
+ok(G.agreementActive_(ag1.agreement_no)&&!G.agreementActive_('C-000000-0000'),'有効な契約かどうか');
+ok(rows(OPS,'Events').some(e=>e.entity_type==='agreement'&&e.entity_id===ag1.agreement_no),'作成は Events に残る');
+
+// 406. 利用許諾契約の終了：すべての別紙に波及（認証あり→認証も終了／追加済み→契約終了／追加前→取消）
+const tA=mkAppV4(['WRK-ARK00012'],'書籍');   // 追加済み・認証なし
+G.transitionLicenseCase_(tA.license_id,'CLOUDSIGN_SIGNED',{actor:'test'});
+const tB=mkAppV4(['WRK-ARK00012'],'書籍');   // 同意待ち
+G.transitionLicenseCase_(tB.license_id,'CLOUDSIGN_SENT',{actor:'test'});
+G.updateLicenseCaseInfo_(tB.license_id,{ besshi_document_id:'CSDOC-BESSHI-B' });
+const agCertRow=rows(OPS,'Certificates').find(c=>c.status==='ACTIVE'&&c.license_id&&rows(OPS,'License_Cases').some(k=>k.license_id===c.license_id&&k.case_status==='CERTIFIED'));
+[tA.license_id,tB.license_id].concat(agCertRow?[agCertRow.license_id]:[]).forEach(id=>G.updateLicenseCaseInfo_(id,{ agreement_no:ag2.agreement_no }));
+const term=G.terminateAgreement_(ag2.agreement_no,'テストのため終了','legal@example.com');
+const kc=id=>rows(OPS,'License_Cases').find(k=>k.license_id===id);
+ok(G.agreementByNo_(ag2.agreement_no).status==='TERMINATED','利用許諾契約は TERMINATED');
+ok(kc(tA.license_id).case_status==='TERMINATED'&&kc(tA.license_id).contract_status==='TERMINATED','追加済みの別紙は契約終了');
+ok(kc(tB.license_id).case_status==='CANCELLED'&&term.signing_documents.indexOf('CSDOC-BESSHI-B')>=0,'同意待ちの別紙は取消、CloudSign の書類IDを返す（取消は別処理）');
+ok(agCertRow&&kc(agCertRow.license_id).certification_status==='TERMINATED'&&rows(OPS,'Certificates').find(c=>c.cert_id===agCertRow.cert_id).status==='TERMINATED',
+  '認証のある別紙は認証の行も台帳も TERMINATED');
+let termTwice=false; try{ G.terminateAgreement_(ag2.agreement_no,'二度目','legal@example.com'); }catch(e){ termTwice=/STATE_ERROR/.test(String(e.message)); }
+ok(termTwice,'終了済みの契約は再び終了できない');
+let termNoReason=false; try{ G.terminateAgreement_(ag1.agreement_no,'','legal@example.com'); }catch(e){ termNoReason=/理由/.test(String(e.message)); }
+ok(termNoReason&&G.agreementActive_(ag1.agreement_no),'理由の無い終了は受け付けない');
+
+// 407. 別紙の HTML：正本（docs の別紙 v1.0）と同じ文言・作品は全件・当事者表記は固定
+const besshiMd=fs.readFileSync(path.join(__dirname,'..','docs','SPLL_別紙_許諾作品通知書_v1.0.md'),'utf8');
+const licMd=fs.readFileSync(path.join(__dirname,'..','docs','SPLL_利用許諾契約書_v5.0.md'),'utf8');
+ok(gv('BESSHI_CHECKS').every(c=>besshiMd.indexOf(c)>=0),'確認事項の文言は正本と同じ');
+ok(besshiMd.indexOf(gv('BESSHI_CLOSING'))>=0,'締めの文言は正本と同じ');
+ok(licMd.indexOf(gv('SPLL_PARTY_NAME'))>=0&&besshiMd.indexOf(gv('SPLL_PARTY_NAME'))>=0,'当事者表記は契約書・別紙と同じ: '+gv('SPLL_PARTY_NAME'));
+const st100=G.besshiSampleTerms_(100,'PREPAID'), html100=G.besshiHtml_(st100);
+ok((html100.match(/<td class="no">/g)||[]).length===100,'100作品でも全件が表に載る');
+ok(/前払い/.test(html100)&&/後払い/.test(G.besshiHtml_(G.besshiSampleTerms_(3,'POSTPAID'))),'支払方法を書き分ける');
+const xss=G.besshiSampleTerms_(1,'PREPAID'); xss.works[0].work_title='<script>alert(1)</script>';
+ok(G.besshiHtml_(xss).indexOf('<script>alert')<0,'作品名などは HTML エスケープする');
+const h1=G.besshiHash_(st100), st100b=G.besshiSampleTerms_(100,'PREPAID'); st100b.works[5].credit_text='改変';
+ok(/^[0-9a-f]{16}$/.test(h1)&&h1===G.besshiHash_(G.besshiSampleTerms_(100,'PREPAID'))&&h1!==G.besshiHash_(st100b),'照合コードは条件が同じなら同じ、1文字でも違えば変わる');
+ok(G.besshiPdfBlob_(st100).name==='SPLL別紙_SPLL-209911-0100.pdf','PDF の名前は SPLL番号');
+
+// 408. 請求書：前払いの別紙だけ同じPDFの後ろに付ける。発行者はアークライト（適格請求書の記載事項）
+const ia=G.invoiceAmounts_(16500), ib=G.invoiceAmounts_(1000), ic=G.invoiceAmounts_(11000);
+ok(ia.excl===15000&&ia.tax===1500&&ia.total===16500,'16,500円（税込）＝税抜15,000円＋消費税1,500円');
+ok(ib.tax===90&&ib.excl===910&&ic.tax===1000,'消費税は税込×10/110 の1円未満切り捨て');
+const invCfg={ reg:'T1234567890123', address:'東京都千代田区テスト1-1', bank:'テスト銀行 本店 普通 1234567 カ）アークライト' };
+const preT=G.besshiSampleTerms_(3,'PREPAID'), preHtml=G.besshiHtml_(preT,invCfg), postHtml=G.besshiHtml_(G.besshiSampleTerms_(3,'POSTPAID'),invCfg);
+ok(/<h1>請求書<\/h1>/.test(preHtml)&&!/<h1>請求書<\/h1>/.test(postHtml),'請求書は前払いの別紙にだけ付く（後払いには付かない）');
+ok(preHtml.indexOf('page-break-before:always')>=0&&preHtml.indexOf('<h1>請求書')>preHtml.indexOf('条件照合コード：'),'請求書は別紙の後ろの新しいページから');
+ok(['株式会社アークライト','T1234567890123','東京都千代田区テスト1-1','INV-TEST-3','15,000円','1,500円','16,500円','10%','テスト銀行 本店 普通 1234567'].every(x=>preHtml.indexOf(x)>=0),
+  '請求書に発行者・登録番号・番号・税抜・消費税・税込・税率・振込先が載る');
+ok(preHtml.indexOf('山田 太郎（サンプル）')>=0&&preHtml.indexOf('（例：2099110003 ヤマダタロウ）')>=0,'宛名と振込名義の案内（SPLL番号の数字10桁。末尾4桁は毎月振り直すため）が載る');
+ok(G.invoiceConfigReady_(invCfg)&&!G.invoiceConfigReady_({reg:'T123',address:'x',bank:'y'})&&!G.invoiceConfigReady_({reg:'T1234567890123',address:'',bank:'y'}),
+  '登録番号（T＋13桁）・住所・振込先がそろわないと請求書を作れない');
+ok(/（未設定）/.test(G.besshiHtml_(preT,{reg:'',address:'',bank:''})),'設定が無いときは（未設定）と出る（試作用。本番の送信は invoiceConfigReady_ で止める）');
+const xinv=G.besshiSampleTerms_(1,'PREPAID'); xinv.party_name='<img src=x onerror=alert(1)>';
+ok(G.besshiHtml_(xinv,invCfg).indexOf('<img src=x')<0,'請求書の宛名もエスケープする');
+// 409. 用語：原作は「対象原作」、利用者の作品は「二次創作物」。SPLL番号は二次創作物ごと
+ok(licMd.indexOf('対象作品')<0&&besshiMd.indexOf('対象作品')<0,'契約書・別紙に「対象作品」が残っていない（対象原作に統一）');
+ok(/「二次創作物」とは/.test(licMd)&&/二次創作物ごとに付与する識別番号/.test(licMd),'契約書で二次創作物と SPLL番号（二次創作物ごと）を定義');
+ok(preHtml.indexOf('二次創作物の名称（予定）')>=0&&preHtml.indexOf(preT.creation_title)>=0&&preHtml.indexOf('二次創作物「')>=0,'別紙と請求書の件名に二次創作物の名称が載る');
+ok(/契約番号及び登録した電子メールアドレスを入力し、当該電子メールアドレス宛てに事務局が送付する確認コード/.test(licMd)&&licMd.indexOf('リンクの再送')<0&&licMd.indexOf('トークン付きリンク')<0,'契約書：専用ページは契約番号＋登録メール＋確認コードでログイン（リンクの再送の定めは残っていない）');
+ok(besshiMd.indexOf('# 請求書（前払いの別紙に付ける')>=0&&/INVOICE_BANK_ACCOUNT/.test(besshiMd)&&licMd.indexOf('各ライセンサーを代理して、自己の名義で一括して利用者に請求し、収受します')>=0&&licMd.indexOf('利用許諾料の分配としてライセンサーに配分')>=0&&preHtml.indexOf('SPLLパートナー各社を代理して一括して発行')>=0,
+  '正本に請求書の定めがある（別紙・利用許諾契約書 第6条第3項）');
+
+// ============ 利用許諾料の分配（二次創作物1つにつき1回請求・対象原作の数で等分） ============
+// 420. 例：原作A・Bを使った二次創作物C → 請求は 16,500円（33,000円ではない）、分配は 1/2 ずつ
+const dist_dCfg={ base:'EXCL_TAX', remainder:'FIRST_WORK', feePercent:0 };
+const dist_AB=[{work_id:'A',partner_id:'P-A',partner_name:'権利者A'},{work_id:'B',partner_id:'P-B',partner_name:'権利者B'}];
+const dist_d2=G.computeDistribution_(16500,dist_AB,dist_dCfg);
+ok(dist_d2.base_amount===15000&&dist_d2.per_work[0].amount===7500&&dist_d2.per_work[1].amount===7500&&dist_d2.per_work.every(w=>w.share_total===2),'A・B の2原作：税抜15,000円を 1/2 ずつ（7,500円ずつ）');
+const dist_d2i=G.computeDistribution_(16500,dist_AB,{base:'INCL_TAX',remainder:'FIRST_WORK',feePercent:0});
+ok(dist_d2i.base_amount===16500&&dist_d2i.per_work[0].amount===8250,'税込で分ける設定なら 8,250円ずつ');
+ok(G.computeFeeTerms_(flatRow.usage_category,2).amount===G.computeFeeTerms_(flatRow.usage_category,1).amount,'定額の請求額は対象原作の数で変わらない（二次創作物1つにつき1回）');
+// 421. 割り切れない端数は先頭の原作へ（または事務局に残す）。合計は必ず一致
+const dist_W7=[1,2,3,4,5,6,7].map(i=>({work_id:'W'+i,partner_id:'P'+i}));
+const dist_d7=G.computeDistribution_(16500,dist_W7,dist_dCfg);
+ok(dist_d7.unit===2142&&dist_d7.remainder===6&&dist_d7.per_work[0].amount===2148&&dist_d7.per_work.reduce((a,w)=>a+w.amount,0)===15000,'7原作：2,142円ずつ、端数6円は先頭の原作へ（合計15,000円）');
+const dist_d7s=G.computeDistribution_(16500,dist_W7,{base:'EXCL_TAX',remainder:'SECRETARIAT',feePercent:0});
+ok(dist_d7s.per_work.every(w=>w.amount===2142)&&dist_d7s.secretariat_amount===6,'端数を事務局に残す設定');
+const dist_dFee=G.computeDistribution_(16500,dist_AB,{base:'EXCL_TAX',remainder:'FIRST_WORK',feePercent:10});
+ok(dist_dFee.fee_amount===1500&&dist_dFee.per_work[0].amount===6750&&dist_dFee.secretariat_amount===1500,'事務局手数料（%）を差し引いてから分ける設定');
+// 422. 同じパートナーの原作が2つなら、そのパートナーには 2/n
+const dist_dSame=G.computeDistribution_(16500,[{work_id:'A',partner_id:'P-X'},{work_id:'B',partner_id:'P-X'},{work_id:'C',partner_id:'P-Y'}],dist_dCfg);
+const dist_px=dist_dSame.per_partner.find(p=>p.partner_id==='P-X');
+ok(dist_px.shares===2&&dist_px.amount===10000&&dist_dSame.per_partner.find(p=>p.partner_id==='P-Y').amount===5000,'同じパートナーの原作2つ → 2/3（10,000円）');
+let dist_dEmpty=false; try{ G.computeDistribution_(16500,[],dist_dCfg); }catch(e){ dist_dEmpty=/対象原作/.test(String(e.message)); }
+ok(dist_dEmpty,'対象原作が無いと分配しない');
+// 423. 申込時に原作ごとの権利者を固定し、入金ごとに1回だけ分配を記録する
+// 共同権利の原作（どらこにあん／アークライト）は持ち分を登録してから使う。権利者が未登録の原作（冒険企画局）は分配できない
+G.updateRow_(MAS,'Works_Master','work_id','WRK-ARK00045',{ rights_shares: JSON.stringify([{partner_id:'PRT-DRACO',share:1},{partner_id:'PRT-ARK',share:1}]) });
+const dist_dApp=mkAppV4(['WRK-ARK00012','WRK-ARK00045'],'書籍');
+const dist_lw=rows(OPS,'License_Works').filter(w=>w.license_id===dist_dApp.license_id);
+ok(dist_lw.length===2&&dist_lw.every(w=>w.partner_id_snapshot&&w.partner_id_snapshot!=='UNRESOLVED')&&dist_lw.some(w=>w.partner_id_snapshot==='SHARED'),'申込時に原作ごとの権利者を License_Works に固定: '+dist_lw.map(w=>w.partner_id_snapshot).join(','));
+const dist_rec1=G.recordDistribution_(dist_dApp.license_id,'PAY-TEST-1',16500,'PREPAID','2026-Q4');
+const dist_rec2=G.recordDistribution_(dist_dApp.license_id,'PAY-TEST-1',16500,'PREPAID','2026-Q4');
+const dist_drows=rows(OPS,'Distributions').filter(d=>d.payment_id==='PAY-TEST-1');
+const dist_pRows=dist_drows.filter(d=>d.partner_id!=='SECRETARIAT'), dist_sRow=dist_drows.find(d=>d.partner_id==='SECRETARIAT');
+const dist_shared=dist_pRows.filter(d=>d.work_id==='WRK-ARK00045');
+ok(dist_shared.length===2&&dist_shared.every(d=>Number(d.amount)===1875),'共同権利の原作は、その原作の取り分（3,750円）を持ち分1:1で 1,875円ずつ');
+ok(dist_rec1.created&&!dist_rec2.created&&dist_pRows.filter(d=>d.work_id==='WRK-ARK00012').every(d=>Number(d.amount)===3750)&&dist_sRow&&Number(dist_sRow.amount)===7500,'既定（事務局手数料50%）：税抜15,000円から手数料7,500円を引き、残り7,500円を3,750円ずつ。入金1件につき1回だけ');
+ok(dist_drows.reduce((a,d)=>a+Number(d.amount),0)===15000,'事務局の行も残すので、行の合計は分ける前の金額（税抜15,000円）と一致');
+const dist_sumQ=G.distributionSummary_('2026-Q4');
+ok(dist_sumQ.reduce((a,p)=>a+p.amount,0)===15000&&dist_sumQ.every(p=>p.partner_id)&&dist_sumQ.some(p=>p.partner_id==='SECRETARIAT'),'期間ごとにパートナー別（事務局を含む）の合計を出せる（四半期の精算に使う）');
+
+// 424. 後払い（電子書籍の精算）も同じ分配。売上連動の料率は原作の数で増えない
+const rateUsage=rows(MAS,'Fee_Schedule').find(r=>String(r.fee_model).toUpperCase()==='RATE').usage_category;
+ok(G.computeFeeTerms_(rateUsage,3).rate===G.computeFeeTerms_(rateUsage,1).rate&&/3原作でも同率/.test(G.computeFeeTerms_(rateUsage,3).fee_amount_or_rate),'売上連動の料率は原作が3つでも同じ（同率と明記）');
+const ebookApp=mkAppV4(['WRK-ARK00012','WRK-ARK00045'],rateUsage);
+G.recordDistribution_(ebookApp.license_id,'EBOOK-2026Q4-1',11000,'EBOOK_SETTLEMENT','2026-Q4');
+const ebRows=rows(OPS,'Distributions').filter(d=>d.payment_id==='EBOOK-2026Q4-1');
+const ebP=ebRows.filter(d=>d.partner_id!=='SECRETARIAT');
+ok(ebP.length===3&&ebP.filter(d=>d.work_id==='WRK-ARK00012').every(d=>Number(d.amount)===2500)&&ebP.filter(d=>d.work_id==='WRK-ARK00045').reduce((a,d)=>a+Number(d.amount),0)===2500&&ebP.every(d=>d.source==='EBOOK_SETTLEMENT'),'電子書籍の精算（利用許諾料11,000円・税込）も同じ：税抜10,000円から手数料50%を引き、5,000円を2,500円ずつ');
+// 425. 原作数比例（PER_WORK）は廃止：保存は拒否、旧データは定額として扱う
+let perWorkErr=false; try{ G.admin_saveFeeRow({ usage_category:'テスト区分', fee_model:'PER_WORK', fee_value:'16500' }); }catch(e){ perWorkErr=/PER_WORK/.test(String(e.message)); }
+ok(perWorkErr,'料金表に原作数比例（PER_WORK）は保存できない');
+G.appendRow_(MAS,'Fee_Schedule',{ usage_category:'旧データ区分', fee_model:'PER_WORK', fee_value:'16500', active:'true' });
+ok(G.computeFeeTerms_('旧データ区分',3).amount===16500,'旧データに PER_WORK が残っていても、原作の数を掛けずに定額として扱う');
+
+// 426. 事務局手数料は既定50%。管理画面（設定）から変えられ、変更は Events に残る
+const dcfg0=G.admin_getDistributionConfig();
+ok(dcfg0.fee_percent===50&&dcfg0.fee_default===50&&dcfg0.base==='EXCL_TAX'&&dcfg0.remainder==='FIRST_WORK','既定：手数料50%・税抜・端数は先頭の原作');
+const dcfg1=G.admin_saveDistributionConfig({ fee_percent:30 });
+ok(dcfg1.fee_percent===30&&G.distributionConfig_().feePercent===30,'管理画面から手数料を30%に変更できる');
+ok(rows(OPS,'Events').some(e=>e.entity_type==='config'&&e.entity_id==='DISTRIBUTION'),'設定の変更は Events に前後の値が残る');
+let dcBad1=false; try{ G.admin_saveDistributionConfig({ fee_percent:120 }); }catch(e){ dcBad1=/0〜100/.test(String(e.message)); }
+let dcBad2=false; try{ G.admin_saveDistributionConfig({ base:'GROSS' }); }catch(e){ dcBad2=/EXCL_TAX/.test(String(e.message)); }
+ok(dcBad1&&dcBad2&&G.distributionConfig_().feePercent===30,'範囲外・不正な値は保存しない');
+const dAfter=G.computeDistribution_(16500,[{work_id:'A',partner_id:'P-A'},{work_id:'B',partner_id:'P-B'}]);
+ok(dAfter.fee_amount===4500&&dAfter.per_work[0].amount===5250,'変更後の入金から新しい手数料で計算（15,000円−4,500円＝10,500円を5,250円ずつ）');
+G.admin_saveDistributionConfig({ fee_percent:50 });
+ok(G.distributionConfig_().feePercent===50,'50%に戻せる');
+
+// 430. 権利者が決まっていない原作：申込時に「未解決」で固定し、分配しない（別紙を作る前に個別確認へ回す）
+const unApp=mkAppV4(['WRK-ARK00012','WRK-BKK00019'],'書籍');
+const unLw=rows(OPS,'License_Works').filter(w=>w.license_id===unApp.license_id&&w.work_id==='WRK-BKK00019')[0];
+ok(unLw.partner_id_snapshot==='UNRESOLVED'&&/登録されていません/.test(unLw.partner_name_snapshot),'権利者が未登録の原作は UNRESOLVED で固定');
+ok(G.unresolvedWorksOf_(unApp.license_id).length===1,'別紙を作る前に、権利者が決まっていない原作を見つけられる');
+let unDist=false; try{ G.recordDistribution_(unApp.license_id,'PAY-UN-1',16500,'PREPAID','2026-Q4'); }catch(e){ unDist=/権利者が決まっていない/.test(String(e.message)); }
+ok(unDist&&!rows(OPS,'Distributions').some(d=>d.payment_id==='PAY-UN-1'),'権利者が決まっていない原作を含む案件は分配を記録しない');
+const multiHit=G.resolveWorkRights_({ publisher:'どらこにあん／アークライト' }, rows(OPS,'Partners'));
+ok(!multiHit.resolved&&/複数のパートナー/.test(multiHit.reason),'出版社名が複数のパートナーに一致する原作は、持ち分の登録を求める（1社に全額を渡さない）');
+const badShare=G.resolveWorkRights_({ rights_shares:'[{"partner_id":"PRT-NONE","share":1}]' }, rows(OPS,'Partners'));
+ok(!badShare.resolved,'持ち分に未登録のパートナーがあれば未解決');
+
+// 431. 分配の取消：元の行は残し、打ち消す行（マイナス）を1回だけ足す
+const rv1=G.reverseDistribution_('PAY-TEST-1','返金のため','legal@example.com'), rv2=G.reverseDistribution_('PAY-TEST-1','二度目','legal@example.com');
+const rvRows=rows(OPS,'Distributions').filter(d=>d.payment_id==='PAY-TEST-1');
+ok(rv1.created&&!rv2.created&&rvRows.reduce((a,d)=>a+Number(d.amount),0)===0&&rvRows.some(d=>d.status==='REVERSAL'),'取消で合計が0になり、取消は1回だけ');
+let rvNoReason=false; try{ G.reverseDistribution_('EBOOK-2026Q4-1',''); }catch(e){ rvNoReason=/理由/.test(String(e.message)); }
+ok(rvNoReason,'理由の無い取消はしない');
+
+// 432. 同じメールアドレスの有効な契約がある・受付番号の使い回し → 確認待ち（REVIEW）。確認後に有効化
+const rDup=rsv();
+const agDup=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-AG-DUP', party_display_name:'山田 太郎', contact_email:'Creator@Example.com', agreement_no:rDup.agreement_no, intake_ref:rDup.intake_ref },'cloudsign');
+ok(agDup.created&&agDup.status==='REVIEW'&&/同じメールアドレス/.test(agDup.review_reason)&&agDup.duplicate_of===ag1.agreement_no,'同じメールアドレスの有効な契約があれば確認待ち: '+agDup.review_reason);
+ok(!G.agreementActive_(agDup.agreement_no),'確認待ちの間は有効ではない（専用ページのリンクを送らない）');
+const agReuse=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-AG-REUSE', contact_email:'other@example.com', agreement_no:r1.agreement_no, intake_ref:r1.intake_ref },'cloudsign');
+ok(agReuse.status==='REVIEW'&&/使用済み/.test(agReuse.review_reason)&&agReuse.agreement_no!==r1.agreement_no,'使用済みの契約番号・受付番号の締結は、新しい番号で確認待ち');
+G.activateReviewedAgreement_(agReuse.agreement_no,'本人確認済み・別人の受付番号の取り違え','legal@example.com');
+ok(G.agreementActive_(agReuse.agreement_no),'事務局が確認したら有効にできる');
+
+// 433. 契約の終了で、専用ページのリンクを失効させ、受付中の申込を止める
+G.appendRow_(OPS,'Access_Tokens',{ token_id:'TK-MY-1', contract_id:'', purpose:'MY_PAGE', token_hash:'h', status:'OPEN', agreement_no:agReuse.agreement_no });
+G.appendRow_(OPS,'Apply_Queue',{ queue_id:'Q-1', agreement_no:agReuse.agreement_no, status:'QUEUED', received_at:'2026-11-23' });
+G.terminateAgreement_(agReuse.agreement_no,'テスト','legal@example.com');
+ok(rows(OPS,'Access_Tokens').find(t=>t.token_id==='TK-MY-1').status==='REVOKED'&&rows(OPS,'Apply_Queue').find(q=>q.queue_id==='Q-1').status==='CANCELLED','契約の終了でリンクは失効、受付中の申込は取消');
+
+// 434. 料金表を保存するたびに版を作り、案件は申込時の版を持つ
+G.admin_saveFeeRow({ usage_category:flatRow.usage_category, fee_model:'FLAT', fee_value:'16500' });
+const fsv=G.currentFeeScheduleVersion_();
+ok(/^\d{4}-\d{2}-\d{2}\.\d+$/.test(fsv)&&rows(OPS,'Fee_Schedule_Versions').some(v=>v.version===fsv&&v.rows_hash),'料金表の版ができる: '+fsv);
+const fsApp=mkAppV4(['WRK-ARK00012'],flatRow.usage_category);
+ok(rows(OPS,'License_Cases').find(k=>k.license_id===fsApp.license_id).fee_schedule_version===fsv,'案件は申込時の料金表の版を持つ');
+
+// 435. 定期実行の共通部品：仕事が無ければすぐ終わる。1日の上限を超えたら打ち切る。1件の失敗で止まらない
+const qItems=[1,2,3]; let qDone=0;
+const qr1=G.runQueueWorker_('test',()=>qItems.shift()||null,x=>{ if(x===2) throw new Error('x'); qDone++; });
+ok(qr1.processed===2&&qr1.failed===1&&qr1.stopped==='EMPTY','空になるまで処理し、失敗した1件で止まらない');
+const qr2=G.runQueueWorker_('test',()=>null,x=>{});
+ok(qr2.processed===0&&qr2.stopped==='EMPTY','仕事が無ければすぐ終わる');
+G.setConfig_('QUEUE_DAILY_BUDGET_SEC','0');
+const qr3=G.runQueueWorker_('test',()=>1,x=>{});
+ok(qr3.stopped==='DAILY_BUDGET'&&qr3.processed===0,'その日の上限を超えていたら動かない');
+G.setConfig_('QUEUE_DAILY_BUDGET_SEC','10800');
+
+// 436. ロックが取れないときは「混み合っています」と返す
+const lockSave=G.LockService.getScriptLock;
+G.LockService.getScriptLock=function(){ return { tryLock:()=>false, waitLock:()=>{}, releaseLock:()=>{} }; };
+let busy=''; try{ G.withLicenseLock_(()=>1); }catch(e){ busy=String(e.message); }
+G.LockService.getScriptLock=lockSave;
+ok(/^BUSY: 処理が混み合っています/.test(busy),'ロックが取れなければ BUSY（画面は再実行を促す）');
+
+// 437. 許諾期間：定額は期間の定めなし（入金確認日から）、売上連動は本契約の有効期間中。相殺という支払方法
+ok(/入金を確認した日から、期間の定めなし/.test(G.besshiSampleTerms_(3,'PREPAID').license_term)&&/有効期間中/.test(G.besshiSampleTerms_(3,'OFFSET').license_term),'別紙の許諾期間の書き方');
+ok(/相殺/.test(G.besshiHtml_(G.besshiSampleTerms_(3,'OFFSET'),invCfg))&&!/<h1>請求書<\/h1>/.test(G.besshiHtml_(G.besshiSampleTerms_(3,'OFFSET'),invCfg)),'相殺の別紙には請求書を付けない');
+ok(/期間の定めのないもの/.test(licMd)&&/期間満了.*により終了した場合、定額の利用許諾料による別紙に基づき既に効力を生じている許諾は存続/.test(licMd)&&/11\. 相殺の別紙/.test(licMd),'契約書：定額は期間の定めなし・期間満了後も存続、相殺の定め');
+const offT=G.besshiSampleTerms_(1,'OFFSET'); const offCase=mkAppV4(['WRK-ARK00012'],'書籍');
+G.updateLicenseCaseInfo_(offCase.license_id,{ payment_timing:'OFFSET' }); G.transitionLicenseCase_(offCase.license_id,'CLOUDSIGN_SIGNED',{actor:'test'});
+ok(rows(OPS,'License_Cases').find(k=>k.license_id===offCase.license_id).case_status==='AWAITING_SUBMISSION','相殺は同意の時点で許諾が有効（提出待ち）');
+
+// 440. 個別契約は承認形式：申込 → 承認待ち → 事務局が承認 → 別紙を送る。承認前は送れない。承認しないときは理由が要る
+const apApp=mkAppV4(['WRK-ARK00012'],'書籍');
+const apCase=()=>rows(OPS,'License_Cases').find(k=>k.license_id===apApp.license_id);
+G.updateLicenseCaseInfo_(apApp.license_id,{ agreement_no:ag1.agreement_no, payment_timing:'PREPAID' });
+G.transitionLicenseCase_(apApp.license_id,'APPROVAL_REQUESTED',{actor:'queue'});
+ok(apCase().case_status==='APPROVAL_PENDING','専用ページの申込は承認待ち');
+let apEarly=false; try{ G.transitionLicenseCase_(apApp.license_id,'CLOUDSIGN_SENT',{actor:'test'}); }catch(e){ apEarly=/STATE_ERROR/.test(String(e.message)); }
+ok(apEarly&&apCase().case_status==='APPROVAL_PENDING','承認前は別紙を送れない');
+G.transitionLicenseCase_(apApp.license_id,'APPLICATION_APPROVED',{actor:'ops@example.com'});
+ok(apCase().case_status==='APPROVED','事務局が承認すると承認済み・送信待ち');
+G.transitionLicenseCase_(apApp.license_id,'CLOUDSIGN_SENT',{actor:'system'});
+ok(apCase().case_status==='SIGNING','承認済みから別紙を送れる（同意待ち）');
+const rjApp=mkAppV4(['WRK-ARK00012'],'書籍');
+G.updateLicenseCaseInfo_(rjApp.license_id,{ agreement_no:ag1.agreement_no });
+G.transitionLicenseCase_(rjApp.license_id,'APPROVAL_REQUESTED',{actor:'queue'});
+let rjNoReason=false; try{ G.transitionLicenseCase_(rjApp.license_id,'APPLICATION_REJECTED',{actor:'ops'}); }catch(e){ rjNoReason=/理由/.test(String(e.message)); }
+G.transitionLicenseCase_(rjApp.license_id,'APPLICATION_REJECTED',{actor:'ops',reason:'利用区分が合わないため'});
+ok(rjNoReason&&rows(OPS,'License_Cases').find(k=>k.license_id===rjApp.license_id).case_status==='CANCELLED','承認しないときは理由が必須で、取消になる');
+ok(/承認した場合に限り/.test(licMd)&&/申込みを承認せず/.test(licMd),'契約書：承認した場合に限り別紙を送る・承認しない場合は通知');
+
+// 445. 承認の操作は2人：担当者Aが申請 → 別の担当者Bが承認。本人は承認も却下もできない
+G.setConfig_('APPROVAL_MODE','TWO_PERSON');
+const twApp=mkAppV4(['WRK-ARK00012'],'書籍');
+const twCase=()=>rows(OPS,'License_Cases').find(k=>k.license_id===twApp.license_id);
+G.updateLicenseCaseInfo_(twApp.license_id,{ agreement_no:ag1.agreement_no });
+G.transitionLicenseCase_(twApp.license_id,'APPROVAL_REQUESTED',{actor:'queue'});
+const twReq=G.requestApproval_('BESSHI_APPROVE',twApp.license_id,'原作・利用区分・金額を確認','a@example.com');
+let twDup=false; try{ G.requestApproval_('BESSHI_REJECT',twApp.license_id,'理由','a@example.com'); }catch(e){ twDup=/未決の申請/.test(String(e.message)); }
+ok(twDup,'1件につき未決の申請は1つだけ');
+let twSelf=false; try{ G.decideApproval_(twReq.request_id,true,'','A@example.com'); }catch(e){ twSelf=/申請した本人/.test(String(e.message)); }
+ok(twSelf&&twCase().case_status==='APPROVAL_PENDING','申請した本人は承認できない（大文字小文字の違いでもすり抜けない）');
+G.decideApproval_(twReq.request_id,true,'確認しました','b@example.com');
+ok(twCase().case_status==='APPROVED'&&rows(OPS,'Approval_Requests').find(r=>r.request_id===twReq.request_id).decided_by==='b@example.com','別の担当者が承認すると承認済み（別紙の作成・送信へ）');
+let twTwice=false; try{ G.decideApproval_(twReq.request_id,true,'','c@example.com'); }catch(e){ twTwice=/処理済み/.test(String(e.message)); }
+ok(twTwice,'処理済みの申請は二度承認できない');
+// 却下・取り下げ・承認しない申請
+const tw2=mkAppV4(['WRK-ARK00012'],'書籍');
+G.updateLicenseCaseInfo_(tw2.license_id,{ agreement_no:ag1.agreement_no });
+G.transitionLicenseCase_(tw2.license_id,'APPROVAL_REQUESTED',{actor:'queue'});
+let tw2NoReason=false; try{ G.requestApproval_('BESSHI_REJECT',tw2.license_id,'','a@example.com'); }catch(e){ tw2NoReason=/理由/.test(String(e.message)); }
+ok(tw2NoReason,'承認しない申請は理由が必須');
+const tw2Req=G.requestApproval_('BESSHI_REJECT',tw2.license_id,'利用区分が合わない','a@example.com');
+G.decideApproval_(tw2Req.request_id,false,'区分は合っている','b@example.com');
+ok(rows(OPS,'License_Cases').find(k=>k.license_id===tw2.license_id).case_status==='APPROVAL_PENDING','却下すると申請だけ閉じ、案件は承認待ちのまま');
+const tw2Req2=G.requestApproval_('BESSHI_APPROVE',tw2.license_id,'再確認','a@example.com');
+let tw2Wd=false; try{ G.withdrawApproval_(tw2Req2.request_id,'b@example.com'); }catch(e){ tw2Wd=/本人だけ/.test(String(e.message)); }
+G.withdrawApproval_(tw2Req2.request_id,'a@example.com');
+ok(tw2Wd&&rows(OPS,'Approval_Requests').find(r=>r.request_id===tw2Req2.request_id).status==='WITHDRAWN','取り下げは申請した本人だけ');
+const tw2Req3=G.requestApproval_('BESSHI_REJECT',tw2.license_id,'原作の権利者が未確定','a@example.com');
+G.decideApproval_(tw2Req3.request_id,true,'了解','b@example.com');
+ok(rows(OPS,'License_Cases').find(k=>k.license_id===tw2.license_id).case_status==='CANCELLED','承認しない申請が承認されると申込は取消');
+
+// 446. ワンオペ（既定）：1人で申請から承認まで通せる。2人体制に切り替えると本人は承認できない
+G.setConfig_('APPROVAL_MODE','');
+ok(G.approvalMode_()==='SINGLE','承認の体制の既定はワンオペ（SINGLE）');
+const soApp=mkAppV4(['WRK-ARK00012'],'書籍');
+G.updateLicenseCaseInfo_(soApp.license_id,{ agreement_no:ag1.agreement_no });
+G.transitionLicenseCase_(soApp.license_id,'APPROVAL_REQUESTED',{actor:'queue'});
+const soRes=G.submitApproval_('BESSHI_APPROVE',soApp.license_id,'内容を確認','a@example.com');
+const soRow=rows(OPS,'Approval_Requests').find(r=>r.request_id===soRes.request_id);
+ok(soRes.status==='APPROVED'&&soRow.requested_by==='a@example.com'&&soRow.decided_by==='a@example.com'&&rows(OPS,'License_Cases').find(k=>k.license_id===soApp.license_id).case_status==='APPROVED','ワンオペ：申請と承認を1人で通し、記録は残る');
+G.setConfig_('APPROVAL_MODE','TWO_PERSON');
+const so2=mkAppV4(['WRK-ARK00012'],'書籍');
+G.updateLicenseCaseInfo_(so2.license_id,{ agreement_no:ag1.agreement_no });
+G.transitionLicenseCase_(so2.license_id,'APPROVAL_REQUESTED',{actor:'queue'});
+const so2Res=G.submitApproval_('BESSHI_APPROVE',so2.license_id,'内容を確認','a@example.com');
+ok(so2Res.status==='REQUESTED'&&rows(OPS,'License_Cases').find(k=>k.license_id===so2.license_id).case_status==='APPROVAL_PENDING','2人体制：申請だけ作り、承認待ちのまま');
+let soBad=false; try{ G.admin_setApprovalMode('THREE'); }catch(e){ soBad=/SINGLE か TWO_PERSON/.test(String(e.message)); }
+ok(soBad,'承認の体制は SINGLE か TWO_PERSON だけ');
+G.setConfig_('APPROVAL_MODE','');
+
+
+// ============ 改修計画 P3・P4：専用ページ（作品の選択と申込）と別紙（個別契約）の作成・送信・同意・期限 ============
+G.setConfig_('MY_PAGE_LOGIN_URL','https://entry.example/login.html');
+G.setConfig_('APPROVAL_MODE','');
+const mpMailCount=()=>_sentMail.length;
+const mpLastMail=()=>_sentMail[_sentMail.length-1];
+// 447. 締結（有効）で専用ページの案内（契約番号とログインの入口）を予約 → 定期実行で登録メールへ送る。トークンは載せない
+const rMp=rsv();
+const mpAg=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-MP-1', party_display_name:'鈴木 花子', contact_email:'Hanako@Example.com', agreement_no:rMp.agreement_no, intake_ref:rMp.intake_ref },'cloudsign');
+ok(rows(OPS,'Link_Requests').some(r=>r.agreement_no_input===mpAg.agreement_no&&r.client_key==='system'&&r.status==='RECEIVED'),'締結で専用ページの案内の送付を予約');
+let mc=mpMailCount();
+G.processMyPageGuides_();
+const mpFirst=_sentMail.slice(mc).find(m=>m.to==='Hanako@Example.com');
+ok(!!mpFirst,'定期実行で登録メールへ送る');
+ok(mpFirst.body.indexOf('https://entry.example/login.html')>=0&&mpFirst.body.indexOf(mpAg.agreement_no)>=0&&!/#t=|口座番号|普通預金/.test(mpFirst.body),'案内には契約番号とログインの入口だけ（トークン・口座情報は書かない）');
+ok(!rows(OPS,'Access_Tokens').some(t=>t.purpose==='MY_PAGE'&&t.agreement_no===mpAg.agreement_no),'案内を送ってもセッションは作らない');
+G.enqueueMyPageGuide_(mpAg.agreement_no,'事務局から再送');
+const dupQ=G.enqueueMyPageGuide_(mpAg.agreement_no,'二重');
+ok(!dupQ.queued,'送付待ちがあれば重ねて予約しない');
+G.processMyPageGuides_();
+const rRev=rsv();
+const mpRev=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-MP-REV', party_display_name:'鈴木 花子', contact_email:'hanako@example.com', agreement_no:rRev.agreement_no, intake_ref:rRev.intake_ref },'cloudsign');
+ok(mpRev.status==='REVIEW'&&!rows(OPS,'Link_Requests').some(r=>r.agreement_no_input===mpRev.agreement_no),'確認待ちの契約には案内を送らない');
+
+// 448. ログイン：契約番号＋登録メール → 確認コード（6桁）→ セッション。常に同じ応答・回数制限・コードの失効
+const mpCodeOf=m=>{ const mm=String(m&&m.body).match(/確認コード：(\d{6})/); return mm?mm[1]:''; };
+const mpLogin=(no,mail,ip)=>{ const n=mpMailCount(); const r=G.web_requestLoginCode(no,mail,ip); return { id:r.login_id, mail:_sentMail.slice(n).find(m=>/確認コード/.test(m.subject)) }; };
+mc=mpMailCount();
+const lgNg=G.web_requestLoginCode(mpAg.agreement_no,'other@example.com','ip-1');
+ok(/^LG-/.test(lgNg.login_id)&&mpMailCount()===mc,'メールが違っても同じ応答（login_id）で、メールは送らない');
+let lgNgErr=''; try{ G.web_verifyLoginCode(lgNg.login_id,'123456','ip-1'); }catch(e){ lgNgErr=String(e.message); }
+ok(/確認コードが正しくないか/.test(lgNgErr),'一致しなかった求めにはどのコードでも同じ言葉で断る');
+ok(!rows(OPS,'Login_Challenges').some(r=>/@/.test(r.email_hash)||/ip-/.test(r.client_key)||/^\d{6}$/.test(r.code_hash)),'メール・接続元・コードはハッシュだけ保存');
+const lg1=mpLogin(mpAg.agreement_no.toLowerCase(),' HANAKO@example.com ','ip-2');
+ok(!!lg1.mail&&lg1.mail.to==='Hanako@Example.com'&&/^\d{6}$/.test(mpCodeOf(lg1.mail)),'番号の大小文字・メールの大小文字と空白は区別せず、登録メールへ6桁のコード');
+ok(!/#t=|口座番号|普通預金/.test(lg1.mail.body),'確認コードのメールにトークン・口座情報は書かない');
+const lgCode=mpCodeOf(lg1.mail);
+const lgWrong=lgCode==='000000'?'111111':'000000';
+let lgE1=''; try{ G.web_verifyLoginCode(lg1.id,lgWrong,'ip-2'); }catch(e){ lgE1=String(e.message); }
+ok(/確認コードが正しくないか/.test(lgE1),'まちがったコードでは入れない');
+const lgOk=G.web_verifyLoginCode(lg1.id,lgCode,'ip-2');
+ok(!!lgOk.token&&lgOk.agreement_no===mpAg.agreement_no&&Math.abs(new Date(lgOk.expires_at)-Date.now()-24*3600*1000)<60000,'正しいコードでセッション（既定24時間）');
+let lgReuse=''; try{ G.web_verifyLoginCode(lg1.id,lgCode,'ip-2'); }catch(e){ lgReuse=String(e.message); }
+ok(/確認コードが正しくないか/.test(lgReuse),'一度使ったコードは使えない');
+const mpT=lgOk.token;
+const mp1=G.web_getMyPage(mpT);
+ok(mp1.agreement_no===mpAg.agreement_no&&mp1.party_name==='鈴木 花子'&&mp1.cases.length===0&&mp1.usage_options.length>0,'専用ページ：契約番号・名前・利用区分の選択肢');
+ok(mp1.usage_options.every(o=>o.payment_label),'利用区分ごとに支払方法を出す');
+ok(rows(OPS,'Access_Tokens').find(t=>t.token_hash===G.hash_(mpT)).agreement_no===mpAg.agreement_no,'台帳にはセッションのハッシュと契約番号だけ');
+// 5回まちがえると使えない
+const lg2=mpLogin(mpAg.agreement_no,'hanako@example.com','ip-3');
+let lgLockMsg='';
+for(let i=0;i<5;i++){ try{ G.web_verifyLoginCode(lg2.id,mpCodeOf(lg2.mail)==='000000'?'111111':'000000','ip-3'); }catch(e){ lgLockMsg=String(e.message); } }
+let lgAfterLock=''; try{ G.web_verifyLoginCode(lg2.id,mpCodeOf(lg2.mail),'ip-3'); }catch(e){ lgAfterLock=String(e.message); }
+ok(/5回まちがえた/.test(lgLockMsg)&&/確認コードが正しくないか/.test(lgAfterLock),'5回まちがえるとそのコードは正しくても使えない');
+// 10分で失効
+const lg3=mpLogin(mpAg.agreement_no,'hanako@example.com','ip-4');
+G.updateRow_(OPS,'Login_Challenges','challenge_id',lg3.id,{ expires_at:new Date(Date.now()-1000).toISOString() });
+let lgExp=''; try{ G.web_verifyLoginCode(lg3.id,mpCodeOf(lg3.mail),'ip-4'); }catch(e){ lgExp=String(e.message); }
+ok(/確認コードが正しくないか/.test(lgExp)&&rows(OPS,'Login_Challenges').find(r=>r.challenge_id===lg3.id).status==='EXPIRED','10分たったコードは使えない');
+Object.keys(_cache).filter(k=>k.indexOf('RL_loginReq')===0).forEach(k=>delete _cache[k]);   // 1時間たった想定
+// 別の端末でログインしても、前のセッションは残る。ログアウトはそのセッションだけ
+const lg4=mpLogin(mpAg.agreement_no,'hanako@example.com','ip-5');
+const mpT2=G.web_verifyLoginCode(lg4.id,mpCodeOf(lg4.mail),'ip-5').token;
+G.web_logoutMyPage(mpT2);
+let lgOut=''; try{ G.web_getMyPage(mpT2); }catch(e){ lgOut=String(e.message); }
+ok(/LOGIN_REQUIRED/.test(lgOut)&&G.web_getMyPage(mpT).agreement_no===mpAg.agreement_no,'ログアウトしたセッションは使えない。ほかの端末のセッションは残る');
+ok(G.web_logoutMyPage('no-such-token').ok===true,'無効なトークンのログアウトもエラーにしない');
+// セッションの期限切れ
+const lg5=mpLogin(mpAg.agreement_no,'hanako@example.com','ip-6');
+const mpT3=G.web_verifyLoginCode(lg5.id,mpCodeOf(lg5.mail),'ip-6').token;
+G.updateRow_(OPS,'Access_Tokens','token_hash',G.hash_(mpT3),{ expires_at:new Date(Date.now()-1000).toISOString() });
+let lgSessExp=''; try{ G.web_getMyPage(mpT3); }catch(e){ lgSessExp=String(e.message); }
+ok(/LOGIN_REQUIRED/.test(lgSessExp),'期限の切れたセッションはログインからやり直し');
+// 回数制限：同じ契約番号は1時間5回まで
+let lgLim=''; for(let i=0;i<4;i++){ try{ G.web_requestLoginCode(mpAg.agreement_no,'x@example.com','ip-7'); }catch(e){ lgLim=String(e.message); } }
+ok(/何度も/.test(lgLim)&&rows(OPS,'Login_Challenges').filter(r=>r.agreement_no_input===mpAg.agreement_no&&r.client_key===G.hash_('client|ip-7')).length===3,'同じ契約番号の確認コードは1時間5回まで');
+ok(/^LG-/.test(G.web_requestLoginCode('C-1','a@example.com','ip-8').login_id)&&!rows(OPS,'Login_Challenges').some(r=>r.agreement_no_input==='C-1'&&r.status==='PENDING'),'形式の違う番号も同じ応答（コードは作らない）');
+// 確認中の契約：コードは送らず確認中の案内
+mc=mpMailCount();
+G.web_requestLoginCode(mpRev.agreement_no,'hanako@example.com','ip-9');
+ok(mpMailCount()===mc+1&&/確認しています/.test(mpLastMail().body)&&!/確認コード：/.test(mpLastMail().body),'確認中の契約にはコードを送らず、確認中の案内');
+Object.keys(_cache).filter(k=>k.indexOf('RL_loginReq')===0).forEach(k=>delete _cache[k]);   // 1時間たった想定
+
+// 449. 申込の受付：入力の確認・同じ request_id の再送は1件・公開中の原作だけ
+const flatCat=flatRow.usage_category, rateCat=rateRow.usage_category;
+const mpErr=(d)=>{ try{ G.web_applyWorks(mpT,d); return ''; }catch(e){ return String(e.message); } };
+ok(/名称/.test(mpErr({ creation_title:' ', usage_category:flatCat, work_ids:['WRK-ARK00012'], request_id:'req-aaaaaaaa' })),'名称は必須');
+ok(/利用区分/.test(mpErr({ creation_title:'本', usage_category:'無い区分', work_ids:['WRK-ARK00012'], request_id:'req-aaaaaaaa' })),'料金表に無い利用区分は受け付けない');
+ok(/1つ以上/.test(mpErr({ creation_title:'本', usage_category:flatCat, work_ids:[], request_id:'req-aaaaaaaa' })),'原作は1つ以上');
+ok(/選べない原作/.test(mpErr({ creation_title:'本', usage_category:flatCat, work_ids:['WRK-NOPE'], request_id:'req-aaaaaaaa' })),'公開中でない原作は選べない');
+ok(/読み込み直/.test(mpErr({ creation_title:'本', usage_category:flatCat, work_ids:['WRK-ARK00012'], request_id:'x' })),'request_id の無い送信は受け付けない');
+ok(/文字以内/.test(mpErr({ creation_title:'あ'.repeat(101), usage_category:flatCat, work_ids:['WRK-ARK00012'], request_id:'req-aaaaaaaa' })),'名称は100文字まで');
+const mpA=G.web_applyWorks(mpT,{ creation_title:'シナリオ集『迷宮の夜明け』', usage_category:flatCat, work_ids:['WRK-ARK00012','WRK-ARK00012'], request_id:'req-prepaid-1' });
+const mpA2=G.web_applyWorks(mpT,{ creation_title:'シナリオ集『迷宮の夜明け』', usage_category:flatCat, work_ids:['WRK-ARK00012'], request_id:'req-prepaid-1' });
+ok(!mpA.duplicate&&mpA2.duplicate&&mpA2.queue_id===mpA.queue_id&&rows(OPS,'Apply_Queue').filter(q=>q.queue_id===mpA.queue_id).length===1,'同じ request_id の再送は同じ受付（二重にならない）');
+const mpAq=rows(OPS,'Apply_Queue').find(q=>q.queue_id===mpA.queue_id);
+ok(mpAq.status==='QUEUED'&&JSON.parse(mpAq.work_ids_json).length===1&&mpAq.agreement_no===mpAg.agreement_no,'受付表に QUEUED で1行（原作の重複は除く）');
+ok(G.web_getMyPage(mpT).queued.some(q=>q.queue_id===mpA.queue_id),'処理前の申込も専用ページに出る');
+const mpB=G.web_applyWorks(mpT,{ creation_title:'リプレイ本『月下の宴』', usage_category:rateCat, work_ids:['WRK-ARK00012'], request_id:'req-postpaid-1' });
+G.setConfig_('APPLY_DAILY_LIMIT','2');
+ok(/上限/.test(mpErr({ creation_title:'三つ目', usage_category:flatCat, work_ids:['WRK-ARK00012'], request_id:'req-third-01' })),'1日の申込の上限');
+G.setConfig_('APPLY_DAILY_LIMIT','');
+
+// 450. 受付表の処理：SPLL番号・条件を確定して承認待ち。権利者の決まらない原作は個別確認。やり直しても二重に作らない
+const unresWork=rows(MAS,'Works_Master').find(w=>w.work_id==='WRK-BKK00019');
+G.updateRow_(MAS,'Works_Master','work_id','WRK-BKK00019',{ partner_id:'PRT-NONE', rights_shares:'' });
+const mpC=G.web_applyWorks(mpT,{ creation_title:'権利未確定の本', usage_category:flatCat, work_ids:['WRK-BKK00019'], request_id:'req-unres-01' });
+const qr=G.processApplyQueue_();
+ok(qr.processed>=3&&qr.failed===0,'受付表を処理: '+JSON.stringify(qr));
+const qOf=id=>rows(OPS,'Apply_Queue').find(q=>q.queue_id===id);
+const caseOfQ=id=>rows(OPS,'License_Cases').find(k=>k.license_id===qOf(id).license_id);
+const kA=caseOfQ(mpA.queue_id), kB=caseOfQ(mpB.queue_id), kC=caseOfQ(mpC.queue_id);
+ok(qOf(mpA.queue_id).status==='DONE'&&kA&&kA.case_status==='APPROVAL_PENDING'&&kA.agreement_no===mpAg.agreement_no,'前払いの申込：SPLL番号を採番して承認待ち');
+ok(kA.creation_title==='シナリオ集『迷宮の夜明け』'&&kA.payment_timing==='PREPAID'&&kA.payment_status==='UNPAID'&&kA.contact_email==='Hanako@Example.com'&&kA.party_display_name==='鈴木 花子','名称・支払方法・連絡先・名前を台帳へ');
+ok(kB.payment_timing==='POSTPAID'&&kB.case_status==='APPROVAL_PENDING','売上連動は後払い');
+ok(kC.case_status==='MANUAL_REVIEW','権利者の決まらない原作を含む申込は個別確認');
+G.updateRow_(MAS,'Works_Master','work_id','WRK-BKK00019',{ partner_id:unresWork.partner_id||'', rights_shares:unresWork.rights_shares||'' });
+const lcCount=rows(OPS,'License_Cases').length;
+G.updateRow_(OPS,'Apply_Queue','queue_id',mpA.queue_id,{ status:'QUEUED' });   // 途中で止まった想定
+G.processApplyQueue_();
+ok(rows(OPS,'License_Cases').length===lcCount&&qOf(mpA.queue_id).license_id===kA.license_id,'同じ受付をやり直しても案件は1つ');
+const mpView=G.web_getMyPage(mpT);
+const vA=mpView.cases.find(c=>c.license_id===kA.license_id);
+ok(vA&&vA.status_label==='確認中'&&vA.works.length===1&&!vA.can_submit&&mpView.queued.length===0,'専用ページ：申込ごとの状況');
+
+// 451. 承認 → 別紙の作成・送信。前払いは請求書の設定がそろうまで送らない
+G.submitApproval_('BESSHI_APPROVE',kA.license_id,'内容を確認','ops@example.com');
+G.submitApproval_('BESSHI_APPROVE',kB.license_id,'内容を確認','ops@example.com');
+const prv=G.admin_previewBesshi(kA.license_id);
+ok(prv.html.indexOf('（送信時に採番）')>=0&&prv.html.indexOf('シナリオ集『迷宮の夜明け』')>=0&&!rows(OPS,'License_Cases').find(k=>k.license_id===kA.license_id).invoice_no,'承認前のプレビュー：請求書番号は送信時に採番（台帳は書き換えない）');
+['INVOICE_REG_NUMBER','INVOICE_ISSUER_ADDRESS','INVOICE_BANK_ACCOUNT'].forEach(k=>delete scriptProps[k]);
+scriptProps.CLOUDSIGN_CLIENT_ID='cs-test-client';
+const sr1=G.processBesshiSend_();
+const kc2=id=>rows(OPS,'License_Cases').find(k=>k.license_id===id);
+ok(kc2(kA.license_id).case_status==='APPROVED'&&!kc2(kA.license_id).besshi_document_id&&sr1.failed>=1,'請求書の設定が無いと前払いの別紙は送らない（承認済みのまま）');
+ok(kc2(kB.license_id).case_status==='SIGNING'&&!kc2(kB.license_id).invoice_no,'後払いの別紙は送れる（請求書なし）');
+scriptProps.INVOICE_REG_NUMBER='T1234567890123'; scriptProps.INVOICE_ISSUER_ADDRESS='東京都千代田区（テスト）'; scriptProps.INVOICE_BANK_ACCOUNT='テスト銀行 本店 普通 0000000';
+mc=mpMailCount();
+G.processBesshiSend_();
+const sA=kc2(kA.license_id);
+ok(sA.case_status==='SIGNING'&&sA.contract_status==='SIGNING'&&/^CSDOC-/.test(sA.besshi_document_id)&&sA.besshi_sent_at,'前払いの別紙を送信 → 同意待ち');
+ok(/^INV-\d{6}-\d{4}$/.test(sA.invoice_no)&&/^[0-9a-f]{16}$/.test(sA.besshi_hash)&&sA.besshi_pdf_file_id,'請求書番号・照合コード・PDFを台帳へ');
+ok(rows(OPS,'Contract_Documents').some(d=>d.license_id===kA.license_id&&d.document_type==='BESSHI'&&d.cloudsign_document_id===sA.besshi_document_id),'書類の履歴に別紙');
+ok(mpMailCount()===mc,'別紙の送付は CloudSign から（事務局のメールは送らない）');
+const tA2=G.besshiTermsFor_(kA.license_id);
+ok(G.besshiHash_(tA2)===sA.besshi_hash&&tA2.invoice_no===sA.invoice_no&&G.besshiHtml_(tA2).indexOf(sA.invoice_no)>=0,'台帳から組み立て直すと同じ照合コード・同じ請求書番号');
+const sr3=G.processBesshiSend_();
+ok(sr3.processed===0,'送信済みの別紙は送り直さない');
+delete scriptProps.CLOUDSIGN_CLIENT_ID;
+
+// 452. 同意（CloudSign の通知）：前払いは入金待ち、後払いは提出待ち。照合コードが合わなければ HOLD。却下は取消
+const csPost=(doc,st)=>G.doPost({ parameter:{}, postData:{ contents:JSON.stringify({ document_id:doc, status:st }) } });
+csPost(sA.besshi_document_id,'2');
+const gA=kc2(kA.license_id);
+ok(gA.case_status==='PAYMENT_PENDING'&&gA.contract_status==='SIGNED'&&gA.besshi_agreed_at&&!gA.license_effective_at,'前払い：同意で入金待ち（効力は入金確認から）');
+const vA2=G.web_getMyPage(mpT).cases.find(c=>c.license_id===kA.license_id);
+ok(vA2.status_label==='入金待ち'&&/^\d{4}-\d{2}-\d{2}$/.test(vA2.deadline)&&!vA2.can_submit,'専用ページ：入金待ちと期限');
+let mpSub=false; try{ G.web_getSubmitLinkFromMyPage(mpT,kA.license_id); }catch(e){ mpSub=/まだ提出できません/.test(String(e.message)); }
+ok(mpSub,'入金待ちの間は提出リンクを出さない');
+const agreedAt=gA.besshi_agreed_at;
+csPost(sA.besshi_document_id,'2');
+ok(kc2(kA.license_id).besshi_agreed_at===agreedAt,'同じ通知の再送は何もしない');
+const sB=kc2(kB.license_id);
+csPost(sB.besshi_document_id,'2');
+const gB=kc2(kB.license_id);
+ok(gB.case_status==='AWAITING_SUBMISSION'&&gB.license_effective_at,'後払い：同意で許諾が有効 → 提出待ち');
+const subLink=G.web_getSubmitLinkFromMyPage(mpT,kB.license_id);
+ok(/page=upload/.test(subLink.url),'許諾が有効な案件は専用ページから提出へ');
+let mpOther=false; try{ G.web_getSubmitLinkFromMyPage(mpT,soApp.license_id); }catch(e){ mpOther=/この契約の申込ではありません/.test(String(e.message)); }
+ok(mpOther,'ほかの契約の案件は扱えない');
+// 照合コード不一致
+const mpD=G.web_applyWorks(mpT,{ creation_title:'照合テスト', usage_category:rateCat, work_ids:['WRK-ARK00012'], request_id:'req-mismatch1' });
+G.processApplyQueue_();
+const kD=caseOfQ(mpD.queue_id);
+G.submitApproval_('BESSHI_APPROVE',kD.license_id,'確認','ops@example.com');
+scriptProps.CLOUDSIGN_CLIENT_ID='cs-test-client'; G.processBesshiSend_(); delete scriptProps.CLOUDSIGN_CLIENT_ID;
+const lwD=rows(OPS,'License_Works').find(w=>w.license_id===kD.license_id);
+G.updateRow_(OPS,'License_Works','license_work_id',lwD.license_work_id,{ work_name_snapshot:'書き換えた原作名' });
+csPost(kc2(kD.license_id).besshi_document_id,'2');
+ok(kc2(kD.license_id).case_status==='HOLD'&&rows(OPS,'Notification_Queue').some(n=>n.type==='TERMS_MISMATCH'&&n.reference_id===kD.license_id+':besshi'),'台帳が送信後に変わっていれば HOLD にして事務局へ');
+// 却下
+const mpE=G.web_applyWorks(mpT,{ creation_title:'却下テスト', usage_category:rateCat, work_ids:['WRK-ARK00012'], request_id:'req-reject-01' });
+G.processApplyQueue_();
+const kE=caseOfQ(mpE.queue_id);
+G.submitApproval_('BESSHI_APPROVE',kE.license_id,'確認','ops@example.com');
+scriptProps.CLOUDSIGN_CLIENT_ID='cs-test-client'; G.processBesshiSend_(); delete scriptProps.CLOUDSIGN_CLIENT_ID;
+csPost(kc2(kE.license_id).besshi_document_id,'3');
+ok(kc2(kE.license_id).case_status==='CANCELLED','CloudSign で却下・取消された別紙は取消');
+
+// 453. 期限：同意待ちは送信から3か月、前払いの入金待ちは追加から3か月で取消
+const mpF=G.web_applyWorks(mpT,{ creation_title:'期限テスト', usage_category:rateCat, work_ids:['WRK-ARK00012'], request_id:'req-expire-01' });
+G.processApplyQueue_();
+const kF=caseOfQ(mpF.queue_id);
+G.submitApproval_('BESSHI_APPROVE',kF.license_id,'確認','ops@example.com');
+scriptProps.CLOUDSIGN_CLIENT_ID='cs-test-client'; G.processBesshiSend_(); delete scriptProps.CLOUDSIGN_CLIENT_ID;
+const old=new Date(); old.setMonth(old.getMonth()-3); old.setDate(old.getDate()-1);
+const recent=new Date(); recent.setMonth(recent.getMonth()-2);
+G.updateLicenseCaseInfo_(kF.license_id,{ besshi_sent_at:old.toISOString() });
+G.updateLicenseCaseInfo_(kA.license_id,{ besshi_agreed_at:old.toISOString() });
+G.updateLicenseCaseInfo_(kD.license_id,{ besshi_sent_at:recent.toISOString() });
+const exr=G.expireBesshi_();
+ok(kc2(kF.license_id).case_status==='CANCELLED'&&kc2(kF.license_id).contract_status==='NOT_STARTED'&&rows(OPS,'Notification_Queue').some(n=>n.type==='BESSHI_CANCEL_REQUIRED'&&n.reference_id===kF.license_id+':expired'),'同意待ち3か月：取消し、CloudSign 上の取消を事務局へ');
+ok(kc2(kA.license_id).case_status==='CANCELLED'&&kc2(kA.license_id).contract_status==='TERMINATED','前払いの入金待ち3か月：別紙は効力を失う');
+ok(kc2(kB.license_id).case_status==='AWAITING_SUBMISSION'&&kc2(kD.license_id).case_status==='HOLD'&&exr.expired_signing===1&&exr.expired_payment===1,'期限前・許諾が有効な案件は触らない: '+JSON.stringify(exr));
+
+// 454. 料金表の版：申込時の版で別紙を作る（あとで料金表を直しても、送った別紙と照合がずれない）
+G.appendRow_(OPS,'Fee_Schedule_Versions',{ version:'TEST-V1', rows_json:JSON.stringify([Object.assign({},flatRow,{ fee_label:'版で固定した料金', payment_due:'版の支払期限' })]), rows_hash:'x', published_at:new Date().toISOString(), published_by:'test' });
+G.updateLicenseCaseInfo_(kB.license_id,{ fee_schedule_version:'' });
+const mpG=G.web_applyWorks(mpT,{ creation_title:'版テスト', usage_category:flatCat, work_ids:['WRK-ARK00012'], request_id:'req-version-1' });
+G.processApplyQueue_();
+const kG=caseOfQ(mpG.queue_id);
+G.updateLicenseCaseInfo_(kG.license_id,{ fee_schedule_version:'TEST-V1' });
+const tG1=G.besshiTermsFor_(kG.license_id);
+G.updateRow_(MAS,'Fee_Schedule','usage_category',flatCat,{ fee_label:'後から直した料金' });
+const tG2=G.besshiTermsFor_(kG.license_id);
+ok(tG1.fee_amount_or_rate.indexOf('版で固定した料金')===0&&tG1.payment_due==='版の支払期限'&&G.besshiHash_(tG1)===G.besshiHash_(tG2),'別紙は申込時の版の料金表で作る');
+G.updateRow_(MAS,'Fee_Schedule','usage_category',flatCat,{ fee_label:flatRow.fee_label||'' });
+
+// 455. 契約の終了：専用ページは使えなくなり、受付中の申込は止まる
+const mpH=G.web_applyWorks(mpT,{ creation_title:'終了テスト', usage_category:flatCat, work_ids:['WRK-ARK00012'], request_id:'req-ended-01' });
+G.terminateAgreement_(mpAg.agreement_no,'テスト終了','legal@example.com');
+let mpEnded=false; try{ G.web_getMyPage(mpT); }catch(e){ mpEnded=/LOGIN_REQUIRED|終了/.test(String(e.message)); }
+ok(mpEnded&&qOf(mpH.queue_id).status==='CANCELLED','終了した契約の専用ページは開けず、受付中の申込は取消');
+mc=mpMailCount();
+const lgEnd=G.web_requestLoginCode(mpAg.agreement_no,'hanako@example.com','ip-10');
+let lgEndErr=''; try{ G.web_verifyLoginCode(lgEnd.login_id,'123456','ip-10'); }catch(e){ lgEndErr=String(e.message); }
+ok(mpMailCount()===mc+1&&/終了しています/.test(mpLastMail().body)&&!/確認コード：/.test(mpLastMail().body)&&/確認コードが正しくないか/.test(lgEndErr),'終了した契約でログインを求められたら、コードは送らず終了の案内だけ送る');
+['INVOICE_REG_NUMBER','INVOICE_ISSUER_ADDRESS','INVOICE_BANK_ACCOUNT'].forEach(k=>delete scriptProps[k]);
+
+
+// 456. 契約番号は申込フォームを開くときに予約し、締結書類に印字する。合わない締結は新しい番号で確認待ち
+const wr=G.web_reserveAgreementNo('ip-intake-1');
+ok(/^C-\d{6}-\d{4}$/.test(wr.agreement_no)&&/^IN-[A-Z0-9]{16}$/.test(wr.intake_ref),'予約：契約番号と受付番号（乱数）の組: '+wr.agreement_no);
+const wrRow=rows(OPS,'Agreement_Numbers').find(r=>r.agreement_no===wr.agreement_no);
+ok(wrRow.status==='RESERVED'&&wrRow.client_key&&wrRow.client_key.indexOf('ip-')<0,'予約は RESERVED、接続元はハッシュ');
+for(let i=0;i<5;i++) G.web_reserveAgreementNo('ip-intake-2');
+let wrLim=false; try{ G.web_reserveAgreementNo('ip-intake-2'); }catch(e){ wrLim=/1時間/.test(String(e.message)); }
+ok(wrLim,'同じ接続元からの予約は1時間5回まで');
+const ngNone=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-NO-NUM', party_display_name:'番号なし', contact_email:'none@example.com', intake_ref:'IN-OTHER' },'cloudsign');
+ok(ngNone.status==='REVIEW'&&/契約番号がない/.test(ngNone.review_reason),'契約番号の印字が無い締結は確認待ち');
+const ngBad=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-BAD-NUM', party_display_name:'不一致', contact_email:'bad@example.com', agreement_no:wr.agreement_no, intake_ref:'IN-WRONG' },'cloudsign');
+ok(ngBad.status==='REVIEW'&&/一致しない/.test(ngBad.review_reason)&&ngBad.agreement_no!==wr.agreement_no&&rows(OPS,'Agreement_Numbers').find(r=>r.agreement_no===wr.agreement_no).status==='RESERVED','受付番号と組にならない契約番号は使わない（予約はそのまま）');
+const okW=G.createAgreementFromSigned_({ cloudsign_document_id:'CSDOC-OK-NUM', party_display_name:'正常', contact_email:'w@example.com', agreement_no:' '+wr.agreement_no.toLowerCase()+' ', intake_ref:wr.intake_ref },'cloudsign');
+ok(okW.status==='ACTIVE'&&okW.agreement_no===wr.agreement_no,'印字の前後の空白・大小文字は区別しない');
 
 console.log('\nSTAGE2 RESULT: '+pass+' passed, '+fail+' failed');
 process.exit(fail?1:0);

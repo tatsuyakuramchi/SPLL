@@ -24,7 +24,17 @@ function workflowRpcHandlers_(){
     web_getSubmitLinkFromGuide:  function(token){ return web_getSubmitLinkFromGuide(token); },
     web_verifyCertificate:       function(certId, code){ return web_verifyCertificate(certId, code); },
     web_getBadgeContext:         function(token){ return web_getBadgeContext(token); },
-    web_getBadgeImage:           function(token, size){ return web_getBadgeImage(token, size); }
+    web_getBadgeImage:           function(token, size){ return web_getBadgeImage(token, size); },
+    // 入口「はじめての方」：契約番号の予約（formrun の隠し欄に入れて締結書類に印字）
+    web_reserveAgreementNo:      function(clientKey){ return web_reserveAgreementNo(clientKey); },
+    // 専用ページ（入口サイト my.html → Lambda → ここ）
+    web_getMyPage:               function(token){ return web_getMyPage(token); },
+    web_listPublishedWorks:      function(){ return web_listPublishedWorks(); },
+    web_applyWorks:              function(token, data){ return web_applyWorks(token, data); },
+    web_getSubmitLinkFromMyPage: function(token, licenseId){ return web_getSubmitLinkFromMyPage(token, licenseId); },
+    web_requestLoginCode:        function(no, email, clientKey){ return web_requestLoginCode(no, email, clientKey); },
+    web_verifyLoginCode:         function(id, code, clientKey){ return web_verifyLoginCode(id, code, clientKey); },
+    web_logoutMyPage:            function(t){ return web_logoutMyPage(t); }
   };
 }
 

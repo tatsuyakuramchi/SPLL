@@ -1,0 +1,161 @@
+<title>SPLL別紙（個別契約）</title>
+<meta name="claude:search" content="SPLL利用許諾契約の別紙（許諾作品通知書）＝作品ごとの個別契約の文書案。専用ページで選んだ作品と条件からGASがPDFを作り、クラウドサインAPIで送って同意で締結する。前払い（請求書つき）と相殺（電子書籍）の2つの見本。差し込み項目は出どころ別に色分けし、右に作成から締結までの流れと確認事項がある。">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work：法務・運営の確認用。送られるPDFそのものを見せる
+   IDEA 本番のGASコードで組んだ紙面に、差し込まれた値だけ出どころの色を重ねる
+   PICTURE A4の紙面。値の下に色の帯（入力＝朱、台帳＝藍、料金表＝緑、原作＝黄土、自動＝灰）
+   COLOUR 机の灰 #e4e7eb、紙の白、墨、帯は淡い5色
+   TYPE 紙面は GAS の PDF と同じ Noto Sans JP、画面の部品も Noto Sans JP
+   LAYOUT ノートPC：左に紙面、右に凡例・流れ・確認事項（sticky）。スマホ：見出し→紙面（縮小）→メモ */
+:root{color-scheme:light dark;--desk:light-dark(#e4e7eb,#15181c);--uiink:light-dark(#10131a,#e9ecf0);--uisub:light-dark(#566070,#9aa3b0);--panel:light-dark(#fff,#1e2227);--line:light-dark(#d3d8df,#2e343b);--acc:#0b4f8a;--warn:light-dark(#9a3412,#fdba74);
+  --c-input:#fbd5c7;--c-ledger:#cfe0f5;--c-fee:#cdebd9;--c-works:#f3e2b3;--c-auto:#e3e5e8;--c-cfg:#e6d9f2}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--desk);color:var(--uiink);font:15px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+.top{padding-block:22px 10px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px));display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+.top h1{margin:0;font-size:clamp(24px,3vw,34px);line-height:1.15;letter-spacing:-.01em}
+.top p{margin:4px 0 0;color:var(--uisub);font-size:14px;max-width:52em}
+.ctl{display:flex;gap:10px;flex-wrap:wrap}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+.seg button{font:inherit;font-size:14px;border:0;background:none;color:var(--uiink);padding:8px 14px;cursor:pointer;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+.wrap{display:grid;grid-template-columns:minmax(0,794px) minmax(0,380px);gap:24px;justify-content:center;padding-block:8px 48px;padding-left:max(4vw,16px,env(safe-area-inset-left,0px));padding-right:max(4vw,16px,env(safe-area-inset-right,0px))}
+@media(max-width:1120px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.sheets{display:grid;gap:20px;justify-content:center}
+.sheet{width:794px;background:#fff;color:#1a1f24;padding:68px 60px 60px;box-shadow:0 1px 3px rgba(0,0,0,.18);position:relative}
+.sheet .tag{position:absolute;top:18px;right:20px;font:12px "Noto Sans JP",sans-serif;color:#566070;border:1px solid #d3d8df;border-radius:6px;padding:2px 8px;background:#f7f8fa}
+.variant{display:grid;gap:20px}.variant[hidden]{display:none}
+.col{min-width:0}
+
+.doc{font-family:"Noto Sans JP","IPAGothic",sans-serif;font-size:9pt;line-height:1.6;color:#1a1f24}
+.doc .meta{font-size:7.5pt;color:#666;border-bottom:1px solid #ccc;padding-bottom:2mm;margin-bottom:4mm}
+.doc h1{text-align:center;font-size:14pt;margin:2mm 0 1mm}
+.doc .sub{text-align:center;font-size:11pt;margin:0 0 5mm}
+.doc h2{font-size:10.5pt;margin:5mm 0 2mm;padding-bottom:1mm;border-bottom:1.2px solid #333}
+.doc table{border-collapse:collapse;width:100%}
+.doc th,.doc td{border:0.8px solid #8b949c;padding:1.4mm 2.2mm;vertical-align:top;text-align:left;font-weight:normal}
+.doc .terms th{width:28%;background:#f1f3f4}
+.doc .works thead th{background:#f1f3f4;font-weight:bold}
+.doc .works thead{display:table-header-group}
+.doc .works tr{page-break-inside:avoid}
+.doc .no{text-align:right;width:9mm}
+.doc .note{font-size:8pt;color:#444;margin:1.5mm 0 0}
+.doc ol{margin:0;padding-left:5mm}
+.doc li{margin:0 0 1mm}
+.doc .end{text-align:right;margin:3mm 0 0}
+.doc .code{font-size:7.5pt;color:#555;margin-top:3mm}
+.doc .invoice{page-break-before:always}
+.doc .inv-head td{border:none;padding:0 0 4mm;vertical-align:top}
+.doc .inv-head .to{font-size:12pt;width:55%;border-bottom:1px solid #333}
+.doc .inv-head .from{font-size:8.5pt;text-align:right}
+.doc .num{text-align:right;white-space:nowrap}
+.doc .invoice .works th{white-space:nowrap}
+.doc .sum-table{width:55%;margin:2mm 0 0 auto}
+.doc .sum-table th{background:#f1f3f4;width:55%}
+.doc mark.v{background:transparent;color:inherit;border-radius:2px}
+.marks .doc mark.v{padding:0 1px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.marks .doc .s-input{background:var(--c-input)}.marks .doc .s-ledger{background:var(--c-ledger)}.marks .doc .s-fee{background:var(--c-fee)}
+.marks .doc .s-works{background:var(--c-works)}.marks .doc .s-auto{background:var(--c-auto)}.marks .doc .s-cfg{background:var(--c-cfg)}
+.side{display:grid;gap:16px;align-content:start}
+@media(min-width:1121px){.side{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card h2{margin:0 0 8px;font-size:15px}
+.card ul,.card ol{margin:0;padding-left:1.2em}.card li{margin:4px 0;font-size:14px}
+.legend{list-style:none;padding:0!important;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.sw{display:inline-block;width:16px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:6px}
+.sw.s-input{background:var(--c-input)}.sw.s-ledger{background:var(--c-ledger)}.sw.s-fee{background:var(--c-fee)}.sw.s-works{background:var(--c-works)}.sw.s-auto{background:var(--c-auto)}.sw.s-cfg{background:var(--c-cfg)}
+.flow li b{font-weight:700}
+code{font-size:12.5px;background:light-dark(#eef0f3,#2a2f36);padding:0 4px;border-radius:4px}
+.warn{color:var(--warn)}
+.note{font-size:13px;color:var(--uisub);margin:8px 0 0}
+</style>
+
+<header class="top">
+  <div>
+    <h1>SPLL別紙（個別契約）の文書案</h1>
+    <p>専用ページで選んだ作品と条件から GAS が PDF を作り、クラウドサイン API で送信して、利用者の同意で締結します。紙面は本番のコード（<code>besshiHtml_</code>）で組んだものです。</p>
+  </div>
+  <div class="ctl">
+    <div class="seg" role="group" aria-label="見本">
+      <button type="button" data-v="prepaid" aria-pressed="true">前払い（請求書つき）</button>
+      <button type="button" data-v="offset" aria-pressed="false">相殺（電子書籍）</button>
+    </div>
+    <div class="seg" role="group" aria-label="差し込み項目">
+      <button type="button" id="mk" aria-pressed="true">差し込み項目に色</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="col" id="col"><div class="sheets marks" id="sheets">
+    <div class="variant" data-v="prepaid">
+      <section class="sheet" aria-label="別紙（前払い）"><span class="tag">1〜2ページ・別紙</span><div class="doc">
+<div class="meta">SPLL-LIC-001-A / v1.0　SPLL番号 <mark class="v s-auto" data-k="license_id">SPLL-202612-0019</mark>　契約番号 <mark class="v s-ledger" data-k="agreement_no">C-202612-0004</mark>　条件照合コード d81d752b33f9182e</div><h1>SPLL利用許諾契約　別紙</h1><div class="sub">（許諾作品通知書）</div><p>SPLL事業TRPG事務局代表法人株式会社アークライト（以下「事務局」といいます。）は、各ライセンサーを代表して、契約番号 <mark class="v s-ledger" data-k="agreement_no">C-202612-0004</mark> の SPLL利用許諾契約（以下「本契約」といいます。）第3条に基づき、<mark class="v s-auto" data-k="applied_at">2026年12月13日 10時05分</mark> に受け付けた利用者の申込みについて、次の対象原作及び条件による許諾を本契約に追加することを提案します。利用者が電子契約システム上で本別紙に同意した時点で、本別紙は本契約に追加されます。本別紙に定めのない事項は本契約及びガイドラインによります。</p><h2>許諾の条件</h2><table class="terms"><tr><th>SPLL番号</th><td><mark class="v s-auto" data-k="license_id">SPLL-202612-0019</mark>（二次創作物ごとの番号）</td></tr><tr><th>契約番号</th><td><mark class="v s-ledger" data-k="agreement_no">C-202612-0004</mark></td></tr><tr><th>二次創作物の名称（予定）</th><td><mark class="v s-input" data-k="creation_title">シナリオ集『迷宮の夜明け』</mark></td></tr><tr><th>利用者氏名</th><td><mark class="v s-ledger" data-k="party_name">山田 太郎</mark></td></tr><tr><th>対象原作</th><td>下表のとおり（全2件）</td></tr><tr><th>ライセンサー</th><td>下表に記載の各対象原作の権利者（パートナー）。代表：SPLL事業TRPG事務局代表法人株式会社アークライト</td></tr><tr><th>利用区分</th><td><mark class="v s-input" data-k="usage_category">商品販売（同人誌・物販）</mark></td></tr><tr><th>許諾期間</th><td><mark class="v s-fee" data-k="license_term">入金を確認した日から、期間の定めなし（定額）</mark></td></tr><tr><th>利用地域</th><td><mark class="v s-cfg" data-k="territory">日本国内</mark></td></tr><tr><th>利用許諾料</th><td><mark class="v s-fee" data-k="fee_amount_or_rate">16,500円（税込）（2原作合計・許諾料は権利者間で分配）</mark>（料金表 <mark class="v s-fee" data-k="fee_schedule_version">2026-12-01.1</mark> により算定）</td></tr><tr><th>支払方法</th><td><mark class="v s-fee" data-k="payment_timing">前払い</mark>（利用区分により料金表で定める）</td></tr><tr><th>支払期限</th><td><mark class="v s-fee" data-k="payment_due">本別紙が本契約に追加された日から3か月以内（入金の確認で許諾が有効になります）</mark>。振込先は本別紙に付した請求書のとおり</td></tr><tr><th>利用報告</th><td><mark class="v s-fee" data-k="reporting_terms">利用報告は不要</mark></td></tr><tr><th>権利表記</th><td>下表のとおり（本契約書第7条第1項）</td></tr><tr><th>特約</th><td>該当なし</td></tr></table><p class="note">空欄又は「該当なし」と記載された項目は、当該項目について追加の条件を設定するものではありません。</p><h2>確認事項</h2><ol><li>本別紙は、利用者が電子契約システム上で同意した時点で本契約に追加されます（本契約書第3条第3項）。送信から3か月以内に同意がない場合、本別紙は効力を失います（同第4項）。</li><li>前払いの場合、許諾は事務局が入金を確認した時点で効力を生じます。本別紙の追加から3か月以内に入金が確認できない場合、本別紙は効力を失います（本契約書第6条第6項）。</li><li>後払いの場合、許諾は本別紙の追加の時点で効力を生じます。支払期限までにお支払いがない場合、認証が一時停止されることがあります（本契約書第6条第7項）。</li><li>前払いの場合、利用許諾料は本別紙に付した請求書に記載の振込先へお支払いください。後払いの場合は、本別紙に定める方法で精算又は請求します。相殺の場合は、電子書籍配信事業者が販売代金から利用許諾料を差し引いて事務局に支払うため、利用者からのお支払いはありません。事務局が電子メールで口座情報をお知らせすることはありません（本契約書第6条第5項）。</li><li>二次創作物は、許諾の効力が生じた後、事務局の案内に従い提出し、審査を受けてください。認証及び認証バッジは、審査で承認された後に発行されます（本契約書第8条第5項）。</li><li>本契約が終了した場合、本別紙に基づく許諾も同時に終了します（本契約書第12条第3項）。</li></ol><h2>対象原作</h2><table class="works"><thead><tr><th class="no">No.</th><th>対象原作</th><th>権利者（ライセンサー）</th><th>権利表記</th></tr></thead><tbody><tr><td class="no">1</td><td><mark class="v s-works" data-k="work_title">星喰いの迷宮 基本ルールブック</mark></td><td><mark class="v s-works" data-k="licensor_name">株式会社サンプルゲームズ</mark></td><td><mark class="v s-works" data-k="credit_text">©株式会社サンプルゲームズ／「星喰いの迷宮」</mark></td></tr><tr><td class="no">2</td><td><mark class="v s-works" data-k="work_title">辺境開拓記</mark></td><td><mark class="v s-works" data-k="licensor_name">有限会社テーブルトーク企画／月影書房</mark></td><td><mark class="v s-works" data-k="credit_text">©テーブルトーク企画・月影書房／「辺境開拓記」</mark></td></tr></tbody></table><p>本別紙への同意を証するため、本別紙の電磁的記録を作成し、利用者及び事務局が電子契約システム上で合意の措置を講じ、各自その電磁的記録を保管します。</p><p class="end">作成日：<mark class="v s-auto" data-k="issued_at">2026年12月14日</mark>　作成者：SPLL事業TRPG事務局代表法人株式会社アークライト</p><p class="end">以上</p><p class="code">条件照合コード：d81d752b33f9182e（本別紙の条件及び対象原作が、SPLLの台帳に記録した内容と一致することの照合に用います）</p>
+      </div></section>
+      <section class="sheet" aria-label="請求書"><span class="tag">最終ページ・請求書（同じPDF）</span><div class="doc">
+<div class="invoice"><div class="meta">請求書番号 <mark class="v s-auto" data-k="invoice_no">INV-202612-0007</mark>　SPLL番号 <mark class="v s-auto" data-k="license_id">SPLL-202612-0019</mark>　契約番号 <mark class="v s-ledger" data-k="agreement_no">C-202612-0004</mark></div><h1>請求書</h1><table class="inv-head"><tr><td class="to"><mark class="v s-ledger" data-k="party_name">山田 太郎</mark>　様</td><td class="from">株式会社アークライト<br>（SPLL事業TRPG事務局 運営会社）<br>〔株式会社アークライトの住所〕<br>登録番号：T〔13桁〕</td></tr></table><p>下記のとおりご請求申し上げます。</p><table class="terms"><tr><th>請求書番号</th><td><mark class="v s-auto" data-k="invoice_no">INV-202612-0007</mark></td></tr><tr><th>発行日</th><td><mark class="v s-auto" data-k="issued_at">2026年12月14日</mark></td></tr><tr><th>件名</th><td>SPLL利用許諾料（SPLL番号 <mark class="v s-auto" data-k="license_id">SPLL-202612-0019</mark>・二次創作物「<mark class="v s-input" data-k="creation_title">シナリオ集『迷宮の夜明け』</mark>」）</td></tr><tr><th>ご請求金額（税込）</th><td><b><mark class="v s-fee" data-k="fee_amount_incl_tax">16,500円</mark></b></td></tr><tr><th>取引年月日</th><td>許諾の効力が生じた日（前払いのため、入金を確認した日。許諾期間の起算日）</td></tr><tr><th>お支払期限</th><td>別紙が本契約に追加された日から3か月以内</td></tr></table><h2>明細</h2><table class="works"><thead><tr><th>品目</th><th>数量</th><th>税率</th><th>金額（税抜）</th></tr></thead><tbody><tr><td>SPLL利用許諾料（SPLL番号 <mark class="v s-auto" data-k="license_id">SPLL-202612-0019</mark>・対象原作 2件・<mark class="v s-input" data-k="usage_category">商品販売（同人誌・物販）</mark>）</td><td class="num">1</td><td class="num">10%</td><td class="num">15,000円</td></tr></tbody></table><table class="sum-table"><tr><th>10%対象（税抜）</th><td class="num">15,000円</td></tr><tr><th>消費税（10%）</th><td class="num">1,500円</td></tr><tr><th>合計（税込）</th><td class="num"><b><mark class="v s-fee" data-k="fee_amount_incl_tax">16,500円</mark></b></td></tr></table><h2>お振込先</h2><table class="terms"><tr><th>振込先</th><td>〔銀行名・支店名・普通・口座番号・口座名義〕</td></tr><tr><th>振込名義</th><td>SPLL番号の数字10桁＋お名前（例：2026120019 ヤマダタロウ）。入金の照合に使います</td></tr><tr><th>振込手数料</th><td>ご負担ください</td></tr></table><p class="note">本請求書は、株式会社アークライトがSPLLパートナー各社を代理して一括して発行するものです。本請求は、本請求書を付した別紙への同意により、当該別紙が本契約に追加されたことをもって効力を生じます。同意がない場合、本請求書は効力を生じません。振込先は本請求書及び利用許諾契約書にのみ記載し、電子メールでお知らせすることはありません。</p></div>
+      </div></section>
+    </div>
+    <div class="variant" data-v="offset" hidden>
+      <section class="sheet" aria-label="別紙（相殺）"><span class="tag">別紙（請求書なし）</span><div class="doc">
+<div class="meta">SPLL-LIC-001-A / v1.0　SPLL番号 <mark class="v s-auto" data-k="license_id">SPLL-202612-0012</mark>　契約番号 <mark class="v s-ledger" data-k="agreement_no">C-202612-0004</mark>　条件照合コード 6e954a360bbb8dc8</div><h1>SPLL利用許諾契約　別紙</h1><div class="sub">（許諾作品通知書）</div><p>SPLL事業TRPG事務局代表法人株式会社アークライト（以下「事務局」といいます。）は、各ライセンサーを代表して、契約番号 <mark class="v s-ledger" data-k="agreement_no">C-202612-0004</mark> の SPLL利用許諾契約（以下「本契約」といいます。）第3条に基づき、<mark class="v s-auto" data-k="applied_at">2026年12月13日 10時05分</mark> に受け付けた利用者の申込みについて、次の対象原作及び条件による許諾を本契約に追加することを提案します。利用者が電子契約システム上で本別紙に同意した時点で、本別紙は本契約に追加されます。本別紙に定めのない事項は本契約及びガイドラインによります。</p><h2>許諾の条件</h2><table class="terms"><tr><th>SPLL番号</th><td><mark class="v s-auto" data-k="license_id">SPLL-202612-0012</mark>（二次創作物ごとの番号）</td></tr><tr><th>契約番号</th><td><mark class="v s-ledger" data-k="agreement_no">C-202612-0004</mark></td></tr><tr><th>二次創作物の名称（予定）</th><td><mark class="v s-input" data-k="creation_title">リプレイ本『月下の宴』電子版</mark></td></tr><tr><th>利用者氏名</th><td><mark class="v s-ledger" data-k="party_name">山田 太郎</mark></td></tr><tr><th>対象原作</th><td>下表のとおり（全1件）</td></tr><tr><th>ライセンサー</th><td>下表に記載の各対象原作の権利者（パートナー）。代表：SPLL事業TRPG事務局代表法人株式会社アークライト</td></tr><tr><th>利用区分</th><td><mark class="v s-input" data-k="usage_category">電子書籍</mark></td></tr><tr><th>許諾期間</th><td><mark class="v s-fee" data-k="license_term">本別紙が本契約に追加された日から、本契約の有効期間中（売上連動）</mark></td></tr><tr><th>利用地域</th><td><mark class="v s-cfg" data-k="territory">日本国内</mark></td></tr><tr><th>利用許諾料</th><td><mark class="v s-fee" data-k="fee_amount_or_rate">販売額（税抜）の10%（1原作でも複数原作でも同率）</mark>（料金表 <mark class="v s-fee" data-k="fee_schedule_version">2026-12-01.1</mark> により算定）</td></tr><tr><th>支払方法</th><td><mark class="v s-fee" data-k="payment_timing">相殺</mark>（利用区分により料金表で定める）</td></tr><tr><th>支払期限</th><td><mark class="v s-fee" data-k="payment_due">利用許諾料は、電子書籍配信事業者が利用者に支払う販売代金から差し引いて事務局へ支払い、残額は電子書籍配信事業者から利用者へ送金されます（利用者から事務局へのお支払いはありません）</mark></td></tr><tr><th>利用報告</th><td><mark class="v s-fee" data-k="reporting_terms">配信会社の販売報告によるため、利用者からの報告は不要</mark></td></tr><tr><th>権利表記</th><td>下表のとおり（本契約書第7条第1項）</td></tr><tr><th>特約</th><td>該当なし</td></tr></table><p class="note">空欄又は「該当なし」と記載された項目は、当該項目について追加の条件を設定するものではありません。</p><h2>確認事項</h2><ol><li>本別紙は、利用者が電子契約システム上で同意した時点で本契約に追加されます（本契約書第3条第3項）。送信から3か月以内に同意がない場合、本別紙は効力を失います（同第4項）。</li><li>前払いの場合、許諾は事務局が入金を確認した時点で効力を生じます。本別紙の追加から3か月以内に入金が確認できない場合、本別紙は効力を失います（本契約書第6条第6項）。</li><li>後払いの場合、許諾は本別紙の追加の時点で効力を生じます。支払期限までにお支払いがない場合、認証が一時停止されることがあります（本契約書第6条第7項）。</li><li>前払いの場合、利用許諾料は本別紙に付した請求書に記載の振込先へお支払いください。後払いの場合は、本別紙に定める方法で精算又は請求します。相殺の場合は、電子書籍配信事業者が販売代金から利用許諾料を差し引いて事務局に支払うため、利用者からのお支払いはありません。事務局が電子メールで口座情報をお知らせすることはありません（本契約書第6条第5項）。</li><li>二次創作物は、許諾の効力が生じた後、事務局の案内に従い提出し、審査を受けてください。認証及び認証バッジは、審査で承認された後に発行されます（本契約書第8条第5項）。</li><li>本契約が終了した場合、本別紙に基づく許諾も同時に終了します（本契約書第12条第3項）。</li></ol><h2>対象原作</h2><table class="works"><thead><tr><th class="no">No.</th><th>対象原作</th><th>権利者（ライセンサー）</th><th>権利表記</th></tr></thead><tbody><tr><td class="no">1</td><td><mark class="v s-works" data-k="work_title">月影の神話TRPG</mark></td><td><mark class="v s-works" data-k="licensor_name">月影書房</mark></td><td><mark class="v s-works" data-k="credit_text">©月影書房／「月影の神話TRPG」</mark></td></tr></tbody></table><p>本別紙への同意を証するため、本別紙の電磁的記録を作成し、利用者及び事務局が電子契約システム上で合意の措置を講じ、各自その電磁的記録を保管します。</p><p class="end">作成日：<mark class="v s-auto" data-k="issued_at">2026年12月14日</mark>　作成者：SPLL事業TRPG事務局代表法人株式会社アークライト</p><p class="end">以上</p><p class="code">条件照合コード：6e954a360bbb8dc8（本別紙の条件及び対象原作が、SPLLの台帳に記録した内容と一致することの照合に用います）</p>
+      </div></section>
+    </div>
+  </div></div>
+
+  <aside class="side">
+    <div class="card">
+      <h2>差し込み項目の出どころ</h2>
+      <ul class="legend"><li><i class="sw s-input"></i>専用ページの入力</li><li><i class="sw s-ledger"></i>利用許諾契約の台帳</li><li><i class="sw s-fee"></i>料金表（申込時の版）</li><li><i class="sw s-works"></i>原作マスタ・パートナー（申込時に固定）</li><li><i class="sw s-auto"></i>自動（採番・日時）</li><li><i class="sw s-cfg"></i>設定</li></ul>
+      <p class="note">色のない文は固定の文面（正本：<code>docs/SPLL_別紙_許諾作品通知書_v1.0.md</code>）。条件と原作は申込の時点で台帳に固定し、あとで料金表や原作マスタを直しても、この別紙の内容は変わりません。</p>
+    </div>
+    <div class="card">
+      <h2>作成から締結まで</h2>
+      <ol class="flow">
+        <li><b>専用ページ</b>：利用者が名称・利用区分・対象原作を選んで申込</li>
+        <li><b>GAS（5分ごと）</b>：SPLL番号を採番し、権利者・料金表の版・支払方法を固定 → 承認待ち</li>
+        <li><b>事務局が承認</b>：管理画面でこの紙面をプレビューして承認（請求書番号は送信時に採番）</li>
+        <li><b>GAS が PDF を作成</b>：前払いは請求書を同じPDFの後ろに付ける。案件フォルダに保存し、条件照合コードを台帳へ</li>
+        <li><b>クラウドサイン API で送信</b>：書類の作成 → PDFの添付 → 宛先（契約の登録メール）の追加 → 送信</li>
+        <li><b>利用者が同意</b>：クラウドサインのメールから内容を確認して同意。この時点で別紙が本契約に追加</li>
+        <li><b>締結の通知（Webhook）</b>：台帳から組み直した照合コードが送信時と一致すれば成立。前払いは入金待ち、後払い・相殺は提出待ち。不一致は保留して確認</li>
+      </ol>
+      <p class="note">送信から3か月同意がなければ失効。前払いは追加から3か月で入金がなければ失効。</p>
+    </div>
+    <div class="card">
+      <h2>クラウドサインフォームとの使い分け</h2>
+      <ul>
+        <li>基本契約（利用許諾契約書）は、利用者が氏名・住所などを入力する必要があるので<b>クラウドサインフォーム</b>で締結</li>
+        <li>別紙は、内容が台帳から決まり利用者の入力が要らないので、GAS が作った PDF を<b>クラウドサインの API</b>で送る。利用者は内容を確認して同意するだけ</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>確認していただきたい点</h2>
+      <ul>
+        <li>屋号・サークル名：専用ページでは入力させていない（基本契約の台帳にもまだない）。別紙に載せるなら、基本契約のフォームから台帳へ持ってくるか、申込ごとに入力するか</li>
+        <li>許諾期間の書き方（定額＝期間の定めなし／売上連動＝本契約の有効期間中、起算日は効力発生日）</li>
+        <li>確認事項6項目の文面と、末文（電磁的記録・合意の措置）</li>
+        <li class="warn">請求書：代理での一括発行の扱い・取引年月日の書き方・端数処理（税理士の確認待ち）。登録番号・住所・振込先は未設定</li>
+      </ul>
+    </div>
+  </aside>
+</main>
+
+<script>
+{
+  const sheets = document.getElementById('sheets');
+  const vb = [...document.querySelectorAll('[data-v]')].filter(b => b.tagName === 'BUTTON');
+  const show = v => {
+    document.querySelectorAll('.variant').forEach(x => { x.hidden = x.dataset.v !== v; });
+    vb.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+  };
+  vb.forEach(b => b.addEventListener('click', () => show(b.dataset.v)));
+  const mk = document.getElementById('mk');
+  mk.addEventListener('click', () => { const on = !sheets.classList.contains('marks'); sheets.classList.toggle('marks', on); mk.setAttribute('aria-pressed', String(on)); });
+  const fit = () => { const z = Math.min(1, document.getElementById('col').clientWidth / 794); sheets.style.zoom = z; };
+  new ResizeObserver(fit).observe(document.getElementById('col')); fit();
+}
+</script>
